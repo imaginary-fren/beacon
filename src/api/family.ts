@@ -63,8 +63,9 @@ export function completionsForChoreDay(
   completions: readonly ChoreCompletion[],
   day: string,
   resetTime?: string | null,
+  timeZone?: string | null,
 ): ChoreCompletion[] {
-  return completions.filter((completion) => completedOnChoreDay(completion.completed_at, day, resetTime));
+  return completions.filter((completion) => choreDayKey(completion.completed_at, timeZone, resetTime) === day);
 }
 
 /**

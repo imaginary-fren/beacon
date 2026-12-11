@@ -3,13 +3,13 @@
 const { readList, readJson, readRewardState, transact } = require('./reward-store.cjs');
 const { checkOff } = require('./chore-mutations.cjs');
 const { demand, requireInt, initializeWallet, previewOpening, adjustWallet } = require('./reward-wallet.cjs');
-const { childView, changeRequest, requestReward } = require('./reward-shop.cjs');
+const { childView, changeRequest, requestReward, saveReward, setGoal } = require('./reward-shop.cjs');
 
 const PREFIX = '/beacon-api/reward-shop/';
 const SETTINGS = 'beacon-settings.json';
 
 function publicState(state) {
-  return { managed: !!state, enabled: Boolean(state?.enabled), revision: state?.revision ?? 0 };
+  return { managed: !!state, enabled: Boolean(state?.enabled), revision: state?.revision ?? 0, timeZone: state?.timeZone ?? null };
 }
 
 function requireActor(profiles, req, auth, state, role) {
@@ -55,7 +55,20 @@ function createRewardRoutes(deps) {
         demand(state?.enabled, 'The Reward Shop is closed.', 403);
         const actor = profiles.actor(req, auth, state);
         demand(actor?.role === 'child', 'Unlock a child profile to see its wallet.', 403);
-        reply(200, childView(state, actor.id, new Date()));
+        reply(200, { ...childView(state, actor.id, new Date()), hideUnaffordable: state.hideUnaffordable });
+        return;
+      }
+      if (req.method === 'GET' && action === 'admin') {
+        const state = readRewardState(dataDir);
+        demand(profiles.actor(req, auth, state)?.role === 'parent', 'Unlock Parent Mode to continue.', 403);
+        if (!state) return reply(200, { ...publicState(null) });
+        const children = readList(dataDir, 'beacon_family_members.json').filter((member) => member.role === 'child')
+          .map(({ id, name, avatar }) => ({ id, name, avatar, ...childView(state, id, new Date()) }));
+        reply(200, {
+          ...publicState(state), parentTimeoutMinutes: state.parentTimeoutMinutes, hideUnaffordable: state.hideUnaffordable,
+          notifications: state.notifications, categories: state.categories, catalogue: state.catalogue, requests: state.requests,
+          children,
+        });
         return;
       }
       demand(req.method === 'POST', 'Method not allowed.', 405);
@@ -100,12 +113,14 @@ function createRewardRoutes(deps) {
           return { ...result, value: { ...result.value, repeat: !result.changed } };
         }
 
-        if (action === 'request' || action === 'transition') {
+        if (action === 'request' || action === 'transition' || action === 'goal') {
           demand(state.enabled, 'The Reward Shop is closed.', 403);
           const actor = requireActor(profiles, req, auth, state);
-          return once(state, actor, action, input, () => action === 'request'
-            ? requestReward(state, { ...input, actor, now })
-            : changeRequest(state, { ...input, actor, now }));
+          return once(state, actor, action, input, () => {
+            if (action === 'goal') return setGoal(state, actor, input.rewardId);
+            if (action === 'request') return requestReward(state, { ...input, actor, now });
+            return changeRequest(state, { ...input, actor, now });
+          });
         }
         const actor = requireActor(profiles, req, auth, state, 'parent');
         if (action === 'configure') {
@@ -134,6 +149,19 @@ function createRewardRoutes(deps) {
           return once(state, actor, action, input, () => action === 'opening'
             ? initializeWallet(state, { ...input, actorId: actor.id, now, payouts: readList(dataDir, 'beacon_payouts.json') })
             : adjustWallet(state, { ...input, actorId: actor.id, now, bonus: input.bonus === true }));
+        }
+        if (action === 'catalogue') {
+          const children = readList(dataDir, 'beacon_family_members.json').filter((member) => member.role === 'child');
+          return once(state, actor, action, input, () => saveReward(state, input, children.map((member) => member.id), now));
+        }
+        if (action === 'categories') {
+          return once(state, actor, action, input, () => {
+            demand(Array.isArray(input.categories) && input.categories.length > 0 && input.categories.length <= 24
+              && input.categories.every((name) => typeof name === 'string' && name.trim() && name.length <= 40),
+            'Enter 1–24 short category names.', 400);
+            state.categories = Array.from(new Set(input.categories.map((name) => name.trim())));
+            return state.categories;
+          });
         }
         demand(false, 'Unknown Reward Shop action.', 404);
       }, { create: action === 'configure' });

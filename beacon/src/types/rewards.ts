@@ -66,9 +66,31 @@ export interface RewardOffer extends Reward {
 }
 
 export interface RewardShopView {
+  hideUnaffordable?: boolean;
   wallet: StarWallet;
   offers: RewardOffer[];
   requests: RewardRequest[];
   transactions: StarTransaction[];
   goal: RewardOffer | null;
+}
+
+export interface RewardShopAdminData {
+  managed: true;
+  enabled: boolean;
+  timeZone: string;
+  parentTimeoutMinutes: number;
+  hideUnaffordable: boolean;
+  notifications: boolean;
+  categories: string[];
+  catalogue: Reward[];
+  requests: RewardRequest[];
+  children: (RewardShopView & { id: string; name: string; avatar: string })[];
+}
+
+export interface OpeningPreview {
+  ambiguous: number;
+  ambiguousPayouts: number;
+  paidStars: number;
+  knownEarned: number;
+  payouts: { amount_cents?: number; amount_stars?: number; reward_unit?: string; paid_at?: string }[];
 }

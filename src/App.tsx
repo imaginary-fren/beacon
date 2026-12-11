@@ -65,6 +65,9 @@ import { demoInitialView } from './demo/location';
 import { normalizeNavigateView } from './voice/assist';
 import { PairDeviceScreen } from './components/PairDeviceScreen';
 import { useDevicePairing } from './hooks/useDevicePairing';
+import { isAddOn } from './utils/ha-env';
+import { RewardSessionProvider, useRewardSession } from './components/rewards/RewardSession';
+import { ProfileUnlock } from './components/rewards/ProfileUnlock';
 
 function bootLocale(): string {
   try {
@@ -123,7 +126,7 @@ export function App() {
     );
   }
 
-  return <BeaconApp />;
+  return <RewardSessionProvider enabled={!demoMode && isAddOn()}><BeaconApp /></RewardSessionProvider>;
 }
 
 function BeaconApp() {
@@ -141,6 +144,12 @@ function BeaconApp() {
   } = useSettings();
   const fontStatus = useAppliedFonts(settings.headingFont, settings.bodyFont);
   const guest = useGuestMode(settings.guestTimeoutHours, settings.guestPin);
+  const { access: rewardAccess, lock: lockRewardProfile } = useRewardSession();
+  const [choreError, setChoreError] = useState('');
+
+  useEffect(() => {
+    if (guest.active && rewardAccess.actor) void lockRewardProfile().catch(() => {});
+  }, [guest.active, rewardAccess.actor, lockRewardProfile]);
 
   useEffect(() => {
     attachDirectHaClient(client());
@@ -703,11 +712,11 @@ function BeaconApp() {
   const handleToggleChore = useCallback(
     (choreId: string) => {
       const plan = planChecklistToggle({ ...checklistScope, choreId });
-      if (plan.action === 'uncomplete') {
-        uncompleteChore(choreId, plan.memberId);
-      } else {
-        completeChore(choreId, plan.memberId, plan.by);
-      }
+      setChoreError('');
+      const change = plan.action === 'uncomplete'
+        ? uncompleteChore(choreId, plan.memberId)
+        : completeChore(choreId, plan.memberId, plan.by);
+      void change.catch((error) => setChoreError(error instanceof Error ? error.message : 'Could not save that chore.'));
     },
     [checklistScope, completeChore, uncompleteChore],
   );
@@ -958,7 +967,9 @@ function BeaconApp() {
             onSelectPlayer={music.selectPlayer}
           />
         ) : activeView === 'settings' ? (
-          <SettingsView
+          rewardAccess.managed && rewardAccess.actor?.role !== 'parent' ? (
+            <div className="reward-settings-gate"><ProfileUnlock members={members} role="parent" /></div>
+          ) : <SettingsView
             settings={settings}
             onUpdateSettings={updateSettings}
             onResetSettings={resetSettings}
@@ -1180,6 +1191,7 @@ function BeaconApp() {
         <div className="demo-badge">{t('app.demoMode')}</div>
       )}
       {voiceControl}
+      {choreError && <p className="reward-app-error reward-error" role="alert">{choreError} <button onClick={() => setChoreError('')}>Dismiss</button></p>}
       <ToastHost />
     </div>
     </I18nContext.Provider>

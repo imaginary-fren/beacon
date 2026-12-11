@@ -9,6 +9,8 @@ import { useFamily } from '../hooks/useFamily';
 import { useSettings } from '../hooks/useSettings';
 import { useTranslation } from '../i18n';
 import { completionCheckedByGuest, guestCompletionBy } from '../display/guest-mode';
+import { RewardEntry } from './rewards/RewardEntry';
+import { useRewardSession } from './rewards/RewardSession';
 
 const CHORE_ICONS = ['🧹', '🍽️', '🐕', '🛏️', '📚', '🗑️', '👕', '🧺', '🪥', '🚿', '🧼', '💪'];
 const PERIOD_ICONS = { morning: '☀️', afternoon: '🌤️', evening: '🌙' };
@@ -180,6 +182,9 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
   const { t } = useTranslation();
   const { members } = useFamily();
   const { settings } = useSettings();
+  const { access } = useRewardSession();
+  const canManage = !guestActive && (!access.managed || access.actor?.role === 'parent');
+  const [actionError, setActionError] = useState('');
   const {
     chores,
     completions,
@@ -265,7 +270,7 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
     }));
   };
 
-  const memberChoreGroups = members.map((member) => ({
+  const memberChoreGroups = members.filter((member) => access.actor?.role !== 'child' || access.actor.id === member.id).map((member) => ({
     member,
     routines: groupChoresByPeriod(getChoresForMember(member.id)),
     progress: getMemberProgress(member.id),
@@ -274,7 +279,12 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
       || (starRewards ? `0 ${STAR_CURRENCY}` : `${settings.currencySymbol}0.00`),
   }));
 
-  const unassignedChores = chores.filter((c) => c.assigned_to.length === 0);
+  const unassignedChores = access.managed && !canManage ? [] : chores.filter((c) => c.assigned_to.length === 0);
+
+  const runCheckOff = (operation: Promise<unknown>) => {
+    setActionError('');
+    void operation.catch((error) => setActionError(error instanceof Error ? error.message : 'Could not save that chore.'));
+  };
 
   const handleClaimChore = (choreId: string, memberId: string) => {
     const chore = chores.find((c) => c.id === choreId);
@@ -285,7 +295,7 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
   };
 
   const handleCompleteUnassigned = (choreId: string, memberId: string) => {
-    completeChore(choreId, memberId, guestCompletionBy(guestActive));
+    runCheckOff(completeChore(choreId, memberId, guestCompletionBy(guestActive)));
   };
   const checkedByGuest = (choreId: string, memberId: string) => completionsToday.some(
     (completion) => completion.chore_id === choreId
@@ -297,7 +307,8 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
     <div className="chores-view">
       <header className="chores-view-header">
         <h1 className="chores-view-title">{t('chores.title')}</h1>
-        {members.length > 0 && !guestActive && (
+        {!guestActive && <RewardEntry members={members} />}
+        {members.length > 0 && canManage && (
           <button
             type="button"
             className="btn btn--primary"
@@ -308,6 +319,7 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
           </button>
         )}
       </header>
+      {actionError && <p role="alert" className="reward-error">{actionError}</p>}
 
       {members.length === 0 ? (
         <div className="chores-empty">
@@ -343,7 +355,7 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
 
           <div
             className="chores-family-grid"
-            style={{ '--member-count': members.length } as React.CSSProperties}
+            style={{ '--member-count': memberChoreGroups.length } as React.CSSProperties}
           >
           {memberChoreGroups.map(({ member, routines, progress, streak, balance }) => (
             <section key={member.id} className="chores-member-col" aria-label={member.name}>
@@ -411,10 +423,10 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
                               key={chore.id}
                               chore={chore}
                               isCompleted={isChoreCompletedToday(chore.id, member.id)}
-                              onComplete={() => completeChore(chore.id, member.id, guestCompletionBy(guestActive))}
-                              onUncomplete={() => uncompleteChore(chore.id, member.id)}
-                              onEdit={guestActive ? undefined : () => handleStartEdit(chore)}
-                              onDelete={guestActive ? undefined : () => handleDeleteChore(chore.id)}
+                              onComplete={() => runCheckOff(completeChore(chore.id, member.id, guestCompletionBy(guestActive)))}
+                              onUncomplete={() => runCheckOff(uncompleteChore(chore.id, member.id))}
+                              onEdit={canManage ? () => handleStartEdit(chore) : undefined}
+                              onDelete={canManage ? () => handleDeleteChore(chore.id) : undefined}
                               checkedOffByGuest={checkedByGuest(chore.id, member.id)}
                               currencySymbol={settings.currencySymbol}
                             />
@@ -426,7 +438,7 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
                 })}
               </div>
 
-              {!guestActive && (
+              {canManage && (
               <button
                 type="button"
                 className="chores-member-add-btn"

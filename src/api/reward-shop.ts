@@ -11,6 +11,7 @@ export interface RewardAccess {
   managed: boolean;
   enabled: boolean;
   revision: number;
+  timeZone: string | null;
   actor: RewardActor | null;
 }
 

@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { rewardApi, rewardOperation, newRewardKey } from '../../api/reward-shop';
+import type { FamilyMember } from '../../types/family';
+import type { RewardShopView } from '../../types/rewards';
+import { RewardShop } from './RewardShop';
+import { useRewardSession } from './RewardSession';
+import { ProfileUnlock } from './ProfileUnlock';
+
+export function RewardShopPanel({ members, memberId, onClose }: {
+  members: FamilyMember[]; memberId?: string; onClose: () => void;
+}) {
+  const { access, refresh } = useRewardSession();
+  const actorId = access.actor?.role === 'child' ? access.actor.id : null;
+  const member = members.find((entry) => entry.id === actorId);
+  const [selecting, setSelecting] = useState(!member);
+  const [loaded, setLoaded] = useState<{ id: string; view: RewardShopView } | null>(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState<{ action: string; input: string; key: string } | null>(null);
+  const generation = useRef(0);
+
+  const reload = useCallback(async () => {
+    if (!actorId || !access.enabled || selecting) return;
+    const serial = ++generation.current;
+    try {
+      const view = await rewardApi<RewardShopView>('view');
+      if (serial !== generation.current) return;
+      setLoaded({ id: actorId, view });
+      setError('');
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not load your rewards.');
+    }
+  }, [actorId, access.enabled, selecting]);
+
+  useEffect(() => {
+    void reload();
+    const timer = window.setInterval(() => { if (!document.hidden) void reload(); }, 6000);
+    const visible = () => { if (!document.hidden) void reload(); };
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      generation.current += 1;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [reload, access.revision]);
+
+  const act = async (action: string, input: object) => {
+    const serialized = JSON.stringify(input);
+    const key = retry?.action === action && retry.input === serialized ? retry.key : newRewardKey();
+    setRetry({ action, input: serialized, key });
+    await rewardOperation(action, input, key);
+    setRetry(null);
+    await reload();
+    await refresh();
+  };
+
+  if (selecting || !member || !loaded || loaded.id !== member.id) {
+    return (
+      <div className="reward-shop reward-gate" aria-label="Reward Shop">
+        {selecting || !member ? <ProfileUnlock members={members} memberId={memberId} role="child" onClose={onClose}
+          onUnlocked={() => setSelecting(false)} /> : <><button onClick={onClose}>Back</button><p role={error ? 'alert' : 'status'}>{error || 'Opening your Reward Shop…'}</p></>}
+      </div>
+    );
+  }
+
+  return <RewardShop key={member.id} member={member} view={loaded.view} hideUnaffordable={loaded.view.hideUnaffordable}
+    onClose={onClose} onSwitch={() => setSelecting(true)}
+    onRequest={(rewardId) => act('request', { rewardId })}
+    onCancel={(id) => act('transition', { id, status: 'cancelled' })}
+    onGoal={(rewardId) => act('goal', { rewardId })}
+  />;
+}

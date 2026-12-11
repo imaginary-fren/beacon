@@ -11,7 +11,8 @@ import { ScreenSaver } from '../ScreenSaver';
 import { RoutineCard } from './RoutineCard';
 import { FocusChores } from './FocusChores';
 import { AdventureChores } from './AdventureChores';
-import { RewardShopDemo } from '../rewards/RewardShopDemo';
+import { RewardEntry } from '../rewards/RewardEntry';
+import { useRewardSession } from '../rewards/RewardSession';
 import { pickRoutine, getTimeOfDay } from './period';
 import { HiddenCornerGesture, type HiddenCornerGestureHandle } from '../HiddenCornerGesture';
 import { kioskHotCorner } from '../../display/hidden-gesture';
@@ -54,7 +55,8 @@ export function FocusView({
   const member = members.find((m) => m.id === memberId);
 
   const [now, setNow] = useState(new Date());
-  const [shopOpen, setShopOpen] = useState(false);
+  const [choreError, setChoreError] = useState('');
+  const { access } = useRewardSession();
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
@@ -85,18 +87,21 @@ export function FocusView({
   };
   const handleExitGranted = useCallback((granted: boolean) => {
     // Guest mode blocks leaving Kid Display. A family PIN leaves guest mode instead.
-    if (granted && !guestActive) onExit();
-  }, [guestActive, onExit]);
+    if (granted && !guestActive) {
+      if (access.managed && access.actor?.role !== 'parent') setChoreError('Unlock Parent Mode to leave Kid Display.');
+      else onExit();
+    }
+  }, [guestActive, onExit, access.managed, access.actor?.role]);
 
   const memberChores = useMemo(
     () => choresApi.chores.filter((c) => c.assigned_to.includes(memberId)),
     [choresApi.chores, memberId]
   );
-  const choreDay = choreDayKey(now, null, choresApi.resetTime);
+  const choreDay = choreDayKey(now, choresApi.timeZone, choresApi.resetTime);
   const completedChoreIds = useMemo(() => {
-    const completions = completionsForChoreDay(choresApi.completions, choreDay, choresApi.resetTime);
+    const completions = completionsForChoreDay(choresApi.completions, choreDay, choresApi.resetTime, choresApi.timeZone);
     return new Set(completions.filter((entry) => entry.member_id === memberId).map((entry) => entry.chore_id));
-  }, [choresApi.completions, choresApi.resetTime, choreDay, memberId]);
+  }, [choresApi.completions, choresApi.resetTime, choresApi.timeZone, choreDay, memberId]);
 
   const pick = pickRoutine(routinesApi.routines, now);
 
@@ -154,9 +159,8 @@ export function FocusView({
       </header>
 
       <main className="focus-body">
-        {adventure && settings.rewardShopEnabled && !guestActive && import.meta.env.VITE_DEMO === 'true' && (
-          <button className="reward-entry" type="button" onClick={() => setShopOpen(true)}>⭐ Reward Shop</button>
-        )}
+        {!guestActive && <RewardEntry members={members} memberId={memberId} demoEnabled={adventure && settings.rewardShopEnabled} />}
+        {choreError && <p role="alert" className="reward-error">{choreError}</p>}
         {adventure ? (
           <>
             {settings.choresEnabled ? (
@@ -187,7 +191,11 @@ export function FocusView({
               chores={memberChores}
               completedIds={completedChoreIds}
               currencySymbol={settings.currencySymbol}
-              onToggle={(choreId) => void toggleChore(choreId, completedChoreIds.has(choreId))}
+              onToggle={(choreId) => {
+                setChoreError('');
+                void toggleChore(choreId, completedChoreIds.has(choreId)).catch((error) =>
+                  setChoreError(error instanceof Error ? error.message : 'Could not save that chore.'));
+              }}
             />
             {!pick && memberChores.length === 0 && (
               <div className="focus-empty">
@@ -197,9 +205,6 @@ export function FocusView({
           </>
         )}
       </main>
-      {shopOpen && settings.rewardShopEnabled && !guestActive && import.meta.env.VITE_DEMO === 'true' && (
-        <RewardShopDemo member={member} onClose={() => setShopOpen(false)} />
-      )}
 
       {guestActive && <GuestBadge />}
       <HiddenCornerGesture

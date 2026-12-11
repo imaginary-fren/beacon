@@ -43,6 +43,7 @@ import { guestPinProblem } from '../display/guest-mode';
 import { familyPinConfigured, normalizePin } from '../display/hidden-gesture';
 import { verifyFamilyPin } from '../api/verify-pin';
 import { PairedDevicesSettings } from './PairedDevicesSettings';
+import { RewardShopAdmin } from './rewards/RewardShopAdmin';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -2094,6 +2095,7 @@ export function SettingsView({
     <>
       <h2 className="settings-section-title">{t('settings.chores.title')}</h2>
       <p className="settings-section-desc">{t('settings.chores.desc')}</p>
+      <RewardShopAdmin members={members} starsConfigured={settings.currencySymbol === '⭐'} />
 
       <div className="settings-group">
         <div className="settings-row">

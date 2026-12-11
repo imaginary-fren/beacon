@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import rewardStore from '../../lib/reward-store.cjs';
 
 const root = resolve(import.meta.dirname, '../..');
 let home: string;
@@ -123,24 +122,19 @@ describe('Reward Shop HTTP permissions and persistence', () => {
   });
 
   it('reserves stars and stock under concurrent requests and books each transition once', async () => {
-    const { url, data } = await fixture();
+    const { url } = await fixture();
     const token = await pair(url);
     const parent = await unlock(url, token, 'parent', '1346');
     const request = (action: string, body: unknown, session = parent, device = token) => call(url, shop + action, body, device, session);
     await request('configure', keyed({ enabled: true }));
     await request('opening', keyed({ childId: 'alex', mode: 'custom', amount: 10 }));
     await request('opening', keyed({ childId: 'jules', mode: 'custom', amount: 50 }));
-    await rewardStore.transact(data, (state) => {
-      state.catalogue = [
-        { id: 'pizza', name: 'Pizza', cost: 8, eligibleIds: ['alex'], stock: 1, requiresApproval: true },
-        { id: 'movie', name: 'Movie', cost: 8, eligibleIds: [], stock: 1, requiresApproval: true },
-      ];
-      return { changed: true };
-    });
+    const pizza = await (await request('catalogue', keyed({ name: 'Pizza', category: 'Treats', cost: 8, eligibleIds: ['alex'], stock: 1 }))).json();
+    const movie = await (await request('catalogue', keyed({ name: 'Movie', category: 'Activities', cost: 8, eligibleIds: [], stock: 1 }))).json();
     const kidDevice = await pair(url);
     const alex = await unlock(url, kidDevice, 'alex', '8961');
     const kid = (action: string, body: unknown) => request(action, body, alex, kidDevice);
-    const picks = [keyed({ rewardId: 'pizza' }), keyed({ rewardId: 'movie' })];
+    const picks = [keyed({ rewardId: pizza.id }), keyed({ rewardId: movie.id })];
     const responses = await Promise.all(picks.map((pick) => kid('request', pick)));
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
     const won = responses.findIndex((response) => response.ok);
@@ -156,12 +150,8 @@ describe('Reward Shop HTTP permissions and persistence', () => {
     expect(release.status).toBe(200);
     const later = await (await kid('request', keyed({ rewardId: pending.rewardId }))).json();
     expect(later.status).toBe('pending');
-    await rewardStore.transact(data, (state) => {
-      const offer = state.catalogue.find((item) => item.id === later.rewardId);
-      offer.cost = 100;
-      offer.name = 'Edited';
-      return { changed: true };
-    });
+    const original = later.rewardId === pizza.id ? pizza : movie;
+    await request('catalogue', keyed({ ...original, name: 'Edited', cost: 100 }));
     const approval = keyed({ id: later.id, status: 'approved' });
     expect((await (await request('transition', approval)).json()).price).toBe(8);
     expect((await request('transition', approval)).status).toBe(200);
@@ -173,5 +163,19 @@ describe('Reward Shop HTTP permissions and persistence', () => {
     const final = await (await call(url, shop + 'view', undefined, kidDevice, alex)).json();
     expect(final.wallet).toMatchObject({ available: 10, reserved: 0, spent: 8, refunded: 8 });
     expect(final.requests.find((entry) => entry.id === later.id).rewardName).toBe(pending.rewardName);
+    expect((await kid('catalogue', keyed({ ...movie, cost: 1 }))).status).toBe(403);
+    expect((await kid('goal', keyed({ rewardId: original.id }))).status).toBe(200);
+    const nextDevice = await pair(url);
+    const nextAlex = await unlock(url, nextDevice, 'alex', '8961');
+    const remote = await (await call(url, shop + 'view', undefined, nextDevice, nextAlex)).json();
+    expect(remote.goal.id).toBe(original.id);
+    expect((await request('catalogue', keyed({ ...original, archived: true }))).status).toBe(200);
+    const archived = await (await call(url, shop + 'view', undefined, nextDevice, nextAlex)).json();
+    expect(archived.goal.unavailable).toMatch(/no longer available/);
+    expect(archived.offers.some((offer) => offer.id === original.id)).toBe(false);
+    expect((await request('configure', keyed({ enabled: false }))).status).toBe(200);
+    expect((await call(url, shop + 'view', undefined, nextDevice, nextAlex)).status).toBe(403);
+    expect((await request('configure', keyed({ enabled: true }))).status).toBe(200);
+    expect((await (await call(url, shop + 'view', undefined, nextDevice, nextAlex)).json()).wallet.available).toBe(10);
   });
 });

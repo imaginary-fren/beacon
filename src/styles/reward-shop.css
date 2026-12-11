@@ -149,3 +149,49 @@
   .reward-goal > button { grid-column: 1 / -1; }
   .reward-shop-nav { flex-wrap: wrap; }
 }
+
+.reward-entry-actions, .reward-admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reward-entry-actions:empty { display: none; }
+.chores-view-header:has(.reward-entry-actions:not(:empty)) { flex-wrap: wrap; gap: 8px; }
+.reward-gate { display: grid; place-content: start center; padding: 24px 16px; }
+.reward-unlock {
+  display: grid;
+  gap: 12px;
+  width: min(400px, 100%);
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border, var(--grid-lines));
+}
+.reward-unlock h2 { margin: 0; font-family: var(--font-display); }
+.reward-unlock label, .reward-admin-fields label { display: grid; gap: 4px; }
+.reward-admin-fields label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: 48px; }
+.reward-unlock input, .reward-unlock select, .reward-admin input, .reward-admin textarea, .reward-admin select {
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 10px;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  font: inherit;
+}
+.reward-admin input[type="checkbox"] { min-height: 24px; width: 24px; accent-color: var(--accent); }
+.reward-settings-gate { width: min(100% - 32px, 420px); margin: 32px auto; }
+.reward-admin { margin-bottom: 16px; padding: 14px; border: 1px solid var(--border, var(--grid-lines)); border-radius: 16px; }
+.reward-admin h2, .reward-admin-row p { margin: 0 0 4px; }
+.reward-admin button, .reward-settings-gate button {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.reward-admin button[aria-pressed="true"] { border-color: var(--accent); }
+.reward-admin-fields, .reward-admin-row { display: grid; gap: 10px; margin-block: 10px; padding: 12px; border-radius: 12px; background: var(--bg-surface); }
+.reward-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; }
+.reward-admin-actions input { max-width: 100%; }
+.reward-app-error { position: fixed; z-index: 650; inset: auto 16px 16px; width: fit-content; max-width: calc(100% - 32px); }
