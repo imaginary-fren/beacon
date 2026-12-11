@@ -11,6 +11,7 @@ import { ScreenSaver } from '../ScreenSaver';
 import { RoutineCard } from './RoutineCard';
 import { FocusChores } from './FocusChores';
 import { AdventureChores } from './AdventureChores';
+import { RewardShopDemo } from '../rewards/RewardShopDemo';
 import { pickRoutine, getTimeOfDay } from './period';
 import { HiddenCornerGesture, type HiddenCornerGestureHandle } from '../HiddenCornerGesture';
 import { kioskHotCorner } from '../../display/hidden-gesture';
@@ -53,6 +54,7 @@ export function FocusView({
   const member = members.find((m) => m.id === memberId);
 
   const [now, setNow] = useState(new Date());
+  const [shopOpen, setShopOpen] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
@@ -152,6 +154,9 @@ export function FocusView({
       </header>
 
       <main className="focus-body">
+        {adventure && settings.rewardShopEnabled && !guestActive && import.meta.env.VITE_DEMO === 'true' && (
+          <button className="reward-entry" type="button" onClick={() => setShopOpen(true)}>⭐ Reward Shop</button>
+        )}
         {adventure ? (
           <>
             {settings.choresEnabled ? (
@@ -192,6 +197,9 @@ export function FocusView({
           </>
         )}
       </main>
+      {shopOpen && settings.rewardShopEnabled && !guestActive && import.meta.env.VITE_DEMO === 'true' && (
+        <RewardShopDemo member={member} onClose={() => setShopOpen(false)} />
+      )}
 
       {guestActive && <GuestBadge />}
       <HiddenCornerGesture

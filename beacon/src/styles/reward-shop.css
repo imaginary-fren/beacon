@@ -1,0 +1,151 @@
+.reward-shop {
+  --shop-navy: #253761;
+  --shop-canvas: color-mix(in srgb, var(--bg-primary) 93%, var(--accent));
+  position: fixed;
+  z-index: 600;
+  inset: 0;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--shop-canvas);
+}
+.reward-shop-header {
+  background: var(--shop-navy);
+  color: var(--color-paper);
+}
+.reward-shop-nav, .reward-shop-intro, .reward-shop-body {
+  width: min(100% - 32px, 1220px);
+  margin-inline: auto;
+}
+.reward-shop-nav, .reward-shop-intro, .reward-profile, .reward-wallet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.reward-shop-nav { padding-block: 12px; }
+.reward-shop-nav button:last-child { margin-inline-start: auto; }
+.reward-shop-intro { justify-content: space-between; padding-block: 8px 24px; }
+.reward-profile { min-width: 0; }
+.reward-profile p, .reward-profile h1 { margin: 0; }
+.reward-profile h1 { font: 700 clamp(1.5rem, 4vw, 2.65rem) / 1.12 var(--font-display); }
+.reward-profile p { margin-bottom: 4px; overflow-wrap: anywhere; }
+.reward-avatar {
+  display: grid;
+  place-items: center;
+  width: clamp(40px, 6vw, 60px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  flex: none;
+  background: color-mix(in srgb, var(--color-paper) 18%, transparent);
+  font-size: 1.65rem;
+}
+.reward-avatar img, .reward-art img, .reward-goal-art img { width: 100%; height: 100%; object-fit: cover; }
+.reward-wallet {
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-paper) 13%, transparent);
+}
+.reward-wallet svg { color: var(--color-paper); fill: currentColor; }
+.reward-wallet strong { display: block; font-size: 1.8rem; line-height: 1.1; }
+.reward-wallet span { display: block; font-size: .78rem; }
+.reward-shop-body { padding-block: 20px 36px; }
+.reward-shop-body h2 { margin: 0 0 12px; font: 700 1.35rem var(--font-display); }
+.reward-shop-body section + section { margin-top: 20px; }
+.reward-shop button, .reward-entry {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 650 .89rem var(--font-body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.reward-shop button:focus-visible, .reward-entry:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.reward-shop button:disabled { cursor: default; opacity: .63; }
+.reward-shop-nav button { background: color-mix(in srgb, var(--color-paper) 12%, transparent); color: inherit; border-color: transparent; }
+.reward-shop button.reward-primary, .reward-filters button[aria-pressed="true"] {
+  color: var(--color-paper);
+  background: var(--shop-navy);
+}
+.reward-entry { align-self: flex-start; }
+.reward-goal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--color-brand) 12%, var(--bg-surface));
+}
+.reward-goal h2, .reward-goal p { margin: 4px 0; }
+.reward-goal progress { display: block; width: 100%; margin-block: 6px; accent-color: var(--color-success); }
+.reward-goal-art, .reward-art {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-brand) 22%, var(--bg-surface));
+}
+.reward-goal-art { height: 64px; width: 64px; font-size: 2rem; }
+.reward-filters { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 16px; }
+.reward-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.reward-card {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 18px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow);
+}
+.reward-art { height: clamp(62px, 10vw, 112px); font-size: clamp(2rem, 5vw, 3.7rem); }
+.reward-card:nth-child(3n + 2) .reward-art { background: color-mix(in srgb, var(--color-cat-teal) 20%, var(--bg-surface)); }
+.reward-card:nth-child(3n + 3) .reward-art { background: color-mix(in srgb, var(--color-cat-lavender) 20%, var(--bg-surface)); }
+.reward-card-details { display: grid; gap: 6px; padding: 10px 2px 2px; }
+.reward-card h3, .reward-card p { margin: 0; overflow-wrap: anywhere; }
+.reward-card h3 { font-size: 1rem; }
+.reward-card p, .reward-category, .reward-history-row p { color: var(--text-secondary); font-size: .83rem; }
+.reward-card button { width: 100%; }
+.reward-category, .reward-price, .reward-notice { display: flex; align-items: center; gap: 6px; }
+.reward-price { color: var(--color-brand-text, var(--text-secondary)); font-weight: 700; }
+.reward-price svg { fill: currentColor; flex: none; }
+.reward-notice, .reward-error, .reward-empty, .reward-history-row {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+.reward-notice { border-start-start-radius: 4px; border-inline-start: 4px solid var(--color-success); }
+.reward-error { border-inline-start: 4px solid var(--color-error); }
+.reward-empty { text-align: center; }
+.reward-history-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
+.reward-history-row p { margin: 4px 0 0; }
+.reward-dialog {
+  max-width: min(460px, 100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 22px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 20px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+.reward-dialog::backdrop { background: color-mix(in srgb, var(--color-ink) 74%, transparent); }
+.reward-dialog dl > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 6px; }
+.reward-dialog dd { margin: 0; font-weight: 700; }
+.reward-dialog-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 730px) { .reward-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 970px) { .reward-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 460px) {
+  .reward-goal { grid-template-columns: auto minmax(0, 1fr); }
+  .reward-goal > button { grid-column: 1 / -1; }
+  .reward-shop-nav { flex-wrap: wrap; }
+}

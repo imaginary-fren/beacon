@@ -75,8 +75,8 @@ export async function loadServerData<T>(key: string): Promise<T | null> {
 
 /**
  * Write to localStorage and the server.
- * The PUT stays fire-and-forget unless `awaitServer` is set, which settings
- * uses so an older save cannot finish after a newer one.
+ * The PUT stays fire-and-forget unless `awaitServer` is set. Settings uses
+ * this to order writes, and chore check-offs use it before reloading the data.
  */
 export async function saveData<T>(
   key: string,
@@ -102,7 +102,5 @@ export async function saveData<T>(
   }).catch(() => {
     /* server persistence is best-effort */
   });
-  // Settings waits so a newer save cannot finish behind an older one.
-  // Other callers keep the previous fire-and-forget timing.
   if (options.awaitServer) await serverWrite;
 }

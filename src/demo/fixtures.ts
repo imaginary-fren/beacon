@@ -230,6 +230,7 @@ export const DEMO_FORECAST: ForecastDay[] = [
 
 /** Partial settings merged over the real defaults so lead times and the rest stay accurate. */
 export const DEMO_SETTINGS: Partial<BeaconSettings> = {
+  rewardShopEnabled: true,
   familyName: 'Rivera',
   themeId: 'skylight',
   autoDarkMode: false,

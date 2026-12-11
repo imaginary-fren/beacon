@@ -19,6 +19,7 @@ import './styles/settings.css';
 import './styles/weather.css';
 import './styles/focus.css';
 import './styles/adventure.css';
+import './styles/reward-shop.css';
 import { initNativeBridge } from './native';
 import { applyStoredTheme } from './hooks/useTheme';
 import { bootstrapStoredFonts } from './fonts/apply';

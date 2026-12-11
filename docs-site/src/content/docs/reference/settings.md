@@ -108,6 +108,7 @@ Generated from `src/hooks/useSettings.ts`, the English UI strings, and the Home 
 | `streakDays` | Streak Duration | `number` | 7 days | Days needed to maintain a streak |
 | `currencySymbol` | Currency Symbol | `string` | $ | Symbol shown beside chore rewards. |
 | `payoutSchedule` | Payout Schedule | `'weekly' / 'monthly'` | weekly | How often chore earnings are totaled. |
+| `rewardShopEnabled` | Reward Shop | `boolean` | false | Show the Reward Shop in Adventure Mode. |
 
 ## Family member fields
 

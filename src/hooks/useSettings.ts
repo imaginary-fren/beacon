@@ -160,6 +160,7 @@ export interface BeaconSettings {
   streakDays: number;
   currencySymbol: string;
   payoutSchedule: 'weekly' | 'monthly';
+  rewardShopEnabled: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -240,6 +241,7 @@ function buildDefaults(): BeaconSettings {
     streakDays: 7,
     currencySymbol: '$',
     payoutSchedule: 'weekly',
+    rewardShopEnabled: false,
   };
 }
 

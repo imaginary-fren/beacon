@@ -45,7 +45,7 @@ import { useLocalCalendar } from './hooks/useLocalCalendar';
 import { useDashboardTasks } from './hooks/useDashboardTasks';
 import OnboardingView from './components/OnboardingView';
 import { FocusView } from './components/focus/FocusView';
-import { getFocusMemberId, clearFocusMode, setDeviceFocusMember } from './focus';
+import { getFocusDisplay, clearFocusMode, setDeviceFocusDisplay, type FocusDisplay } from './focus';
 import { CalendarEvent, resolveCalendarColor, normalizeCalendarLayout, type CalendarLayout } from './types';
 import { buildMonthGrid } from './utils/month-grid';
 import { getConfig, patchConfig } from './config';
@@ -242,6 +242,7 @@ function BeaconApp() {
 
   const { weather } = useWeather(client);
   const music = useMusic(client, connected, settings.musicDefaultPlayer);
+  const choresApi = useChores();
   const {
     chores,
     completionsToday,
@@ -249,7 +250,7 @@ function BeaconApp() {
     completeChore,
     uncompleteChore,
     refresh: refreshChores,
-  } = useChores();
+  } = choresApi;
 
   useChorePrivileges(members, chores, familyLoaded && choresLoaded);
 
@@ -307,7 +308,8 @@ function BeaconApp() {
   );
 
   // Kid Display (focus) mode — URL param wins, then device-local storage
-  const [focusMemberId, setFocusMemberId] = useState<string | null>(() => getFocusMemberId());
+  const [focusDisplay, setFocusDisplay] = useState(getFocusDisplay);
+  const focusMemberId = focusDisplay?.memberId ?? null;
   const focusMember = focusMemberId ? members.find((m) => m.id === focusMemberId) : undefined;
 
   // Escape hatch: if a display is assigned to a member but the family list
@@ -328,12 +330,12 @@ function BeaconApp() {
 
   const handleExitFocus = useCallback(() => {
     clearFocusMode();
-    setFocusMemberId(null);
+    setFocusDisplay(null);
   }, []);
 
-  const handleEnterFocusMode = useCallback((memberId: string) => {
-    setDeviceFocusMember(memberId);
-    setFocusMemberId(memberId);
+  const handleEnterFocusMode = useCallback((display: FocusDisplay) => {
+    setDeviceFocusDisplay(display);
+    setFocusDisplay(display);
   }, []);
 
   // Visible week shown by the calendar. Dashboard day changes do not move
@@ -806,11 +808,16 @@ function BeaconApp() {
     />
   ) : null;
 
-  if (focusMember) {
+  if (focusMember && focusDisplay) {
     return (
       <I18nContext.Provider value={i18n}>
         <FocusView
+          key={focusMember.id}
           memberId={focusMember.id}
+          members={members}
+          choresApi={choresApi}
+          adventure={focusDisplay.adventure}
+          completionAnimations={focusDisplay.completionAnimations}
           settings={settings}
           onExit={handleExitFocus}
           guestActive={guest.active}

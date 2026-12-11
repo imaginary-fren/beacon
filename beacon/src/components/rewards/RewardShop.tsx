@@ -1,0 +1,167 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowLeft, Check, Gift, Lock, Star, Target, Wallet } from 'lucide-react';
+import type { FamilyMember } from '../../types/family';
+import type { RewardOffer, RewardShopView, RewardStatus } from '../../types/rewards';
+
+interface Props {
+  member: FamilyMember;
+  view: RewardShopView;
+  hideUnaffordable?: boolean;
+  onClose: () => void;
+  onRequest: (id: string) => Promise<void>;
+  onCancel: (id: string) => Promise<void>;
+  onGoal: (id: string | null) => Promise<void>;
+  onSwitch?: () => void;
+}
+
+const statusLabels: Record<RewardStatus, string> = {
+  pending: 'Waiting for a parent',
+  approved: 'Approved!',
+  fulfilled: 'Reward received',
+  declined: 'Request declined',
+  cancelled: 'Request cancelled',
+  refunded: 'Stars returned',
+};
+
+function RewardArt({ reward }: { reward: RewardOffer }) {
+  return reward.image ? <img src={reward.image} alt="" /> : <span aria-hidden="true">{reward.icon}</span>;
+}
+
+export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest, onCancel, onGoal, onSwitch }: Props) {
+  const [category, setCategory] = useState('');
+  const [history, setHistory] = useState(false);
+  const [selected, setSelected] = useState<RewardOffer | null>(null);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const confirmationId = useId();
+  const saving = useRef(false);
+  const { wallet, offers, requests, transactions, goal } = view;
+  const categories = Array.from(new Set(offers.map((offer) => offer.category)));
+  const visible = offers.filter((offer) => (!category || category === offer.category)
+    && (!hideUnaffordable || offer.cost <= wallet.available));
+  const featured = visible.filter((offer) => offer.featured);
+  const remaining = goal ? Math.max(0, goal.cost - wallet.available) : 0;
+
+  useEffect(() => {
+    if (selected && dialog.current && !dialog.current.open) {
+      if (typeof dialog.current.showModal === 'function') dialog.current.showModal();
+      else dialog.current.setAttribute('open', '');
+    }
+  }, [selected]);
+
+  async function run(action: () => Promise<void>, success: string) {
+    if (saving.current) return;
+    saving.current = true;
+    setPending(true);
+    setError('');
+    setMessage('');
+    try {
+      await action();
+      setMessage(success);
+      setSelected(null);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'We couldn’t save that. Please try again.');
+    } finally {
+      saving.current = false;
+      setPending(false);
+    }
+  }
+
+  function card(reward: RewardOffer) {
+    const waiting = requests.some((request) => request.rewardId === reward.id && request.status === 'pending');
+    const shortfall = Math.max(0, reward.cost - wallet.available);
+    const locked = !wallet.initialized || Boolean(reward.unavailable);
+    return (
+      <article key={reward.id} className="reward-card">
+        <div className="reward-art"><RewardArt reward={reward} /></div>
+        <div className="reward-card-details">
+          <span className="reward-category">{reward.category}</span>
+          <h3>{reward.name}</h3>
+          <div className="reward-price"><Star aria-hidden="true" size={17} /> {reward.cost} stars</div>
+          {reward.unavailable ? <p>{reward.unavailable}</p> : shortfall > 0 && <p>{shortfall} more stars to go</p>}
+          <button type="button" disabled={locked || waiting || pending} onClick={() => setSelected(reward)}>
+            {waiting ? 'Awaiting approval' : locked ? <><Lock size={16} /> Unavailable</> : shortfall ? 'Keep saving' : 'Get reward'}
+          </button>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <section className="reward-shop" aria-label="Reward Shop">
+      <header className="reward-shop-header">
+        <div className="reward-shop-nav">
+          <button type="button" onClick={onClose}><ArrowLeft size={19} /> Back</button>
+          {onSwitch && <button type="button" onClick={onSwitch}>Switch profile</button>}
+          <button type="button" aria-pressed={history} onClick={() => setHistory(!history)}><Wallet size={19} /> {history ? 'Shop' : 'My Rewards'}</button>
+        </div>
+        <div className="reward-shop-intro">
+          <div className="reward-profile">
+            <span className="reward-avatar" aria-hidden="true">{/^(https?:\/\/|data:image\/)/i.test(member.avatar) ? <img src={member.avatar} alt="" /> : member.avatar}</span>
+            <div><p>{member.name}’s adventure</p><h1>{history ? 'My Rewards' : 'Reward Shop'}</h1></div>
+          </div>
+          <div className="reward-wallet"><Star aria-hidden="true" /><div><strong>{wallet.available}</strong><span>Stars available</span>{wallet.reserved > 0 && <span>{wallet.reserved} reserved</span>}</div></div>
+        </div>
+      </header>
+      <div className="reward-shop-body">
+        {message && <p role="status" className="reward-notice"><Check size={20} /> {message}</p>}
+        {error && !selected && <p role="alert" className="reward-error">{error}</p>}
+        {!wallet.initialized && <p className="reward-notice">Ask a parent to set up your star wallet.</p>}
+        {history ? (
+          <div className="reward-history">
+            <section><h2>Your rewards</h2>
+              {requests.length === 0 && <p>Your requests will show up here.</p>}
+              {requests.map((request) => (
+                <article className="reward-history-row" key={request.id}>
+                  <div><strong>{request.rewardName}</strong><p>{statusLabels[request.status]} · {request.price} stars</p>{request.note && <p>{request.note}</p>}</div>
+                  {request.status === 'pending' && <button disabled={pending} onClick={() => void run(() => onCancel(request.id), 'Request cancelled. Your stars are available again.')}>Cancel</button>}
+                </article>
+              ))}
+            </section>
+            <section><h2>Star wallet</h2><p>{wallet.available} available · {wallet.reserved} reserved · {wallet.spent} spent · {wallet.refunded} returned</p>
+              {transactions.length === 0 && <p>Your star activity will show up here.</p>}
+              {transactions.slice().reverse().map((transaction) => <article className="reward-history-row" key={transaction.id}><div><strong>{transaction.reason || transaction.type.replace(/_/g, ' ')}</strong><p>{new Date(transaction.timestamp).toLocaleDateString()}</p></div><span>{transaction.amount} ★</span></article>)}
+            </section>
+          </div>
+        ) : (
+          <>
+            {goal && (
+              <section className="reward-goal">
+                <div className="reward-goal-art"><RewardArt reward={goal} /></div>
+                <div><span className="reward-category"><Target size={16} /> Your savings goal</span><h2>{goal.name}</h2>
+                  <p>{goal.unavailable ?? (remaining ? `${remaining} more stars to go` : 'You reached your goal!')}</p>
+                  <progress aria-label="Savings goal progress" max={goal.cost} value={Math.min(wallet.available, goal.cost)} />
+                  <span>{wallet.available} of {goal.cost} stars</span>
+                </div>
+                <button disabled={pending} type="button" onClick={() => void run(() => onGoal(null), 'Savings goal removed.')}>Remove goal</button>
+              </section>
+            )}
+            <nav className="reward-filters" aria-label="Reward categories">
+              {['', ...categories].map((name) => <button type="button" key={name} aria-pressed={name === category} onClick={() => setCategory(name)}>{name || 'All rewards'}</button>)}
+            </nav>
+            {visible.length === 0 && <div className="reward-empty"><Gift size={32} /><p>{category ? 'No rewards in this category yet.' : 'Rewards will appear here when a parent adds them.'}</p></div>}
+            {featured.length > 0 && <section><h2>Featured rewards</h2><div className="reward-grid">{featured.map(card)}</div></section>}
+            {visible.some((reward) => !reward.featured) && <section><h2>{category || 'Explore rewards'}</h2><div className="reward-grid">{visible.filter((reward) => !reward.featured).map(card)}</div></section>}
+          </>
+        )}
+      </div>
+      {selected && (
+        <dialog className="reward-dialog" ref={dialog} aria-labelledby={confirmationId} onCancel={(event) => { event.preventDefault(); if (!pending) setSelected(null); }}>
+          <div className="reward-goal-art"><RewardArt reward={selected} /></div>
+          <h2 id={confirmationId}>{selected.name}</h2><p>{selected.description}</p>
+          <dl><div><dt>Price</dt><dd>{selected.cost} stars</dd></div><div><dt>Available now</dt><dd>{wallet.available} stars</dd></div>
+            {selected.cost <= wallet.available && <div><dt>Available after request</dt><dd>{wallet.available - selected.cost} stars</dd></div>}
+          </dl>
+          {error && <p role="alert" className="reward-error">{error}</p>}
+          <div className="reward-dialog-actions">
+            <button type="button" autoFocus disabled={pending} onClick={() => { setSelected(null); setError(''); }}>Back</button>
+            <button type="button" disabled={pending} onClick={() => void run(() => onGoal(selected.id), 'Savings goal set!')}>Set as goal</button>
+            {selected.cost <= wallet.available && <button type="button" className="reward-primary" disabled={pending || Boolean(selected.unavailable)} onClick={() => void run(() => onRequest(selected.id), 'Reward requested!')}>Confirm request</button>}
+          </div>
+        </dialog>
+      )}
+    </section>
+  );
+}

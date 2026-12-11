@@ -96,6 +96,7 @@ const COPY = {
   nightModeClockOnly: { labelKey: 'settings.display.nightModeClockOnlyLabel', descriptionKey: 'settings.display.nightModeClockOnlySublabel' },
   choresEnabled: { labelKey: 'settings.chores.enableLabel', descriptionKey: 'settings.chores.enableSublabel' },
   choresResetTime: { labelKey: 'settings.chores.dailyResetTimeLabel', description: 'When the chore day starts (HH:mm). Privilege switches, chore-event local_date, "what chores are left," and streaks use this same day. Unset, empty, or invalid values are treated as 00:00 (local midnight).' },
+  rewardShopEnabled: { label: 'Reward Shop', description: 'Show the Reward Shop in Adventure Mode.' },
   streakDays: { labelKey: 'settings.chores.streakDurationLabel', descriptionKey: 'settings.chores.streakDurationSublabel', unit: 'days' },
   currencySymbol: { labelKey: 'settings.chores.currencySymbolLabel', description: 'Symbol shown beside chore rewards.' },
   payoutSchedule: { labelKey: 'settings.chores.payoutScheduleLabel', description: 'How often chore earnings are totaled.' },

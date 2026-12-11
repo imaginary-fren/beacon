@@ -1,6 +1,19 @@
 import type { TranslationKey } from './en';
 
 export const it: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Modalità avventura',
+  'adventure.displayStyle': 'Stile della schermata bambini',
+  'adventure.animations': 'Animazioni di completamento',
+  'adventure.dailyProgress': 'Missioni di oggi',
+  'adventure.progressCount': '{done} di {total} completate',
+  'adventure.starsEarned': 'Stelle guadagnate',
+  'adventure.rewardsEarned': 'Ricompense guadagnate',
+  'adventure.allDone': 'Tutte le missioni sono completate. Ottimo lavoro!',
+  'adventure.noMissions': 'Qui non ci sono missioni oggi',
+  'adventure.loading': 'Caricamento delle missioni…',
+  'adventure.saveFailed': 'La missione non è stata aggiornata. Toccala di nuovo per riprovare.',
+
   // ---- common ----
   'common.save': 'Salva',
   'common.cancel': 'Annulla',
