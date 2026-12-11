@@ -7,6 +7,7 @@ const { spawn } = require('node:child_process');
 
 const STATE_FILE = 'beacon-reward-shop.json';
 const DEFAULT_CATEGORIES = ['Privileges', 'Activities', 'Treats', 'Adventures', 'Toys', 'Other'];
+const MISSING = Symbol('missing Reward Shop snapshot');
 
 function readJson(dataDir, name, missing) {
   try {
@@ -65,8 +66,11 @@ function writeDurable(dataDir, state) {
 }
 
 function readRewardState(dataDir) {
-  const state = readJson(dataDir, STATE_FILE, null);
-  if (state && (state.version !== 1 || !Array.isArray(state.completions) || !Array.isArray(state.ledger))) {
+  const state = readJson(dataDir, STATE_FILE, MISSING);
+  if (state === MISSING) return null;
+  if (!state || state.version !== 1
+    || !['completions', 'streaks', 'ledger', 'catalogue', 'requests', 'categories'].every((key) => Array.isArray(state[key]))
+    || !['occurrences', 'opened', 'goals', 'operations'].every((key) => state[key] && typeof state[key] === 'object')) {
     throw new Error('Unsupported or invalid Reward Shop data');
   }
   return state;

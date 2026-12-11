@@ -6,8 +6,8 @@ import { RewardShop } from './RewardShop';
 import { useRewardSession } from './RewardSession';
 import { ProfileUnlock } from './ProfileUnlock';
 
-export function RewardShopPanel({ members, memberId, onClose }: {
-  members: FamilyMember[]; memberId?: string; onClose: () => void;
+export function RewardShopPanel({ members, memberId, animations, onClose }: {
+  members: FamilyMember[]; memberId?: string; animations?: boolean; onClose: () => void;
 }) {
   const { access, refresh } = useRewardSession();
   const actorId = access.actor?.role === 'child' ? access.actor.id : null;
@@ -62,7 +62,7 @@ export function RewardShopPanel({ members, memberId, onClose }: {
     );
   }
 
-  return <RewardShop key={member.id} member={member} view={loaded.view} hideUnaffordable={loaded.view.hideUnaffordable}
+  return <RewardShop key={member.id} member={member} view={loaded.view} hideUnaffordable={loaded.view.hideUnaffordable} animations={animations}
     onClose={onClose} onSwitch={() => setSelecting(true)}
     onRequest={(rewardId) => act('request', { rewardId })}
     onCancel={(id) => act('transition', { id, status: 'cancelled' })}

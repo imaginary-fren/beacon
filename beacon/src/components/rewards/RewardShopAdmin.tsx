@@ -114,7 +114,7 @@ export function RewardShopAdmin({ members, starsConfigured }: { members: FamilyM
   return (
     <div className="reward-admin">
       <div className="settings-row"><div><h2>Reward Shop</h2><p>Manage rewards, requests and star wallets.</p></div>
-        <button type="button" onClick={() => setOpen(!open)}>{open ? 'Close' : 'Manage Reward Shop'}</button>
+        <button type="button" onClick={() => setOpen(!open)}>{open ? 'Close' : parent && access.pendingCount ? `Manage Reward Shop (${access.pendingCount} pending)` : 'Manage Reward Shop'}</button>
       </div>
       {open && !parent && <ProfileUnlock members={members} role="parent" onClose={() => setOpen(false)} />}
       {open && parent && (

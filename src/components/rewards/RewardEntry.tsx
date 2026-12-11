@@ -5,8 +5,8 @@ import { RewardShopPanel } from './RewardShopPanel';
 import { RewardShopDemo } from './RewardShopDemo';
 import { useRewardSession } from './RewardSession';
 
-export function RewardEntry({ members, memberId, demoEnabled = false }: {
-  members: FamilyMember[]; memberId?: string; demoEnabled?: boolean;
+export function RewardEntry({ members, memberId, animations, demoEnabled = false }: {
+  members: FamilyMember[]; memberId?: string; animations?: boolean; demoEnabled?: boolean;
 }) {
   const { access, lock } = useRewardSession();
   const [open, setOpen] = useState<'profile' | 'shop' | null>(null);
@@ -22,8 +22,8 @@ export function RewardEntry({ members, memberId, demoEnabled = false }: {
       {access.actor?.role === 'parent' && <button type="button" className="reward-entry" onClick={() => void lock().catch(() => setError('Could not lock Parent Mode.'))}>Lock Parent Mode</button>}
       {error && <p role="alert">{error}</p>}
       {open === 'profile' && <div className="reward-shop reward-gate"><ProfileUnlock members={members} memberId={memberId} onClose={() => setOpen(null)} onUnlocked={() => setOpen(null)} /></div>}
-      {open === 'shop' && (demoMember ? <RewardShopDemo member={demoMember} onClose={() => setOpen(null)} />
-        : access.enabled && <RewardShopPanel members={members} memberId={memberId} onClose={() => setOpen(null)} />)}
+      {open === 'shop' && (demoMember ? <RewardShopDemo member={demoMember} animations={animations} onClose={() => setOpen(null)} />
+        : access.enabled && <RewardShopPanel members={members} memberId={memberId} animations={animations} onClose={() => setOpen(null)} />)}
     </div>
   );
 }

@@ -179,6 +179,9 @@ const handleRewardShop = createRewardRoutes({
   authenticate: establishedSession,
   collectBody,
   send: json,
+  postRewardEvents(events) {
+    if (HA_ACCESS_TOKEN) return publishStoredChoreEvents(events);
+  },
   async postChoreEffects({ events, decision }) {
     try {
       if (events.length) await publishStoredChoreEvents(events);
@@ -373,7 +376,8 @@ function handlePairingCodeRotate(req, res) {
 }
 
 async function serveStatic(req, res) {
-  let filePath = path.join(DIST, req.url === '/' ? '/index.html' : req.url.split('?')[0]);
+  const pathname = req.url.split('?')[0];
+  let filePath = path.join(DIST, pathname === '/' ? '/index.html' : pathname);
 
   // Path traversal guard
   const resolved = path.resolve(filePath);
@@ -384,7 +388,7 @@ async function serveStatic(req, res) {
   }
 
   try {
-    await fsp.stat(filePath);
+    if (!(await fsp.stat(filePath)).isFile()) filePath = path.join(DIST, 'index.html');
   } catch {
     filePath = path.join(DIST, 'index.html');
   }

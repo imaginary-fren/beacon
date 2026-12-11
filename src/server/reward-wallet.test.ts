@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -8,6 +9,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import store from '../../lib/reward-store.cjs';
 import wallet from '../../lib/reward-wallet.cjs';
 import chores from '../../lib/chore-mutations.cjs';
+import rewards from '../../lib/reward-shop.cjs';
+import pins from '../../lib/family-pins.cjs';
+import profile from '../../lib/profile-sessions.cjs';
+import rateLimit from '../../lib/pairing-rate-limit.cjs';
 
 const run = promisify(execFile);
 const now = new Date('2026-05-11T02:00:00Z');
@@ -99,5 +104,61 @@ describe('authoritative star wallet', () => {
     await Promise.all(Array.from({ length: 5 }, () => run(process.execPath, ['-e', script, dir])));
     expect(balance().available).toBe(5);
     expect(store.readRewardState(dir).ledger).toHaveLength(6);
+  });
+
+  it('releases the kernel lock if a writer is killed before it commits', async () => {
+    await setup();
+    await open();
+    const script = "require('./lib/reward-store.cjs').transact(process.argv[1],state=>{state.ledger.length=0;console.log('locked');return new Promise(()=>{})})";
+    const doomed = spawn(process.execPath, ['-e', script, dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+    try {
+      await once(doomed.stdout!, 'data');
+      const stopped = once(doomed, 'exit');
+      doomed.kill('SIGKILL');
+      await stopped;
+      await complete();
+      expect(balance().available).toBe(2);
+    } finally {
+      if (doomed.exitCode === null && doomed.signalCode === null) doomed.kill('SIGKILL');
+    }
+  });
+
+  it('blocks undo while the earned stars are reserved or spent and keeps approved rewards intact', async () => {
+    await setup();
+    await open();
+    await complete();
+    const child = { id: 'a', role: 'child' };
+    const parent = { id: 'p', role: 'parent' };
+    const request = await store.transact(dir, (state) => {
+      state.catalogue.push({ id: 'story', name: 'Choose a story', cost: 2, eligibleIds: [], requiresApproval: true });
+      return { changed: true, value: rewards.requestReward(state, { rewardId: 'story', actor: child, now }) };
+    });
+    await expect(complete({ undo: true })).rejects.toThrow('reserved or already spent');
+    expect(balance()).toMatchObject({ reserved: 2, available: 0, spent: 0 });
+    await store.transact(dir, (state) => ({ changed: true, value: rewards.changeRequest(state, { id: request.id, actor: parent, status: 'approved', now }) }));
+    await expect(complete({ undo: true })).rejects.toThrow('reserved or already spent');
+    expect(store.readRewardState(dir).requests[0].status).toBe('approved');
+    await store.transact(dir, (state) => ({ changed: true, value: rewards.changeRequest(state, { id: request.id, actor: parent, status: 'refunded', now }) }));
+    await complete({ undo: true });
+    expect(balance()).toMatchObject({ available: 0, reserved: 0, spent: 2, refunded: 2 });
+  });
+
+  it('expires a parent profile after inactivity and treats another paired device as a different session', async () => {
+    const pinHash = await pins.hashPin('4829');
+    writeFileSync(path.join(dir, 'beacon_family_members.json'), JSON.stringify([{ id: 'parent', role: 'parent', pinHash }]));
+    let clock = Date.now();
+    const sessions = profile.createProfileSessions({ dataDir: dir, limiter: rateLimit.createPairingLimiter(), now: () => clock });
+    const auth = { ok: true, via: 'session', session: { id: 'tablet', kind: 'device' } };
+    const request = { headers: { cookie: '' }, socket: { remoteAddress: '127.0.0.1' } };
+    await sessions.unlock(request, auth, { memberId: 'parent', pin: '4829' }, null, (status: number, _: unknown, headers: Record<string, string[]>) => {
+      expect(status).toBe(200);
+      request.headers.cookie = headers['Set-Cookie'][1].split(';')[0];
+      expect(headers['Set-Cookie'][1]).toContain('HttpOnly');
+    });
+    expect(sessions.actor(request, { ...auth, session: { id: 'other', kind: 'device' } }, null)).toBeNull();
+    clock += 4 * 60_000;
+    expect(sessions.actor(request, auth, null, true)?.role).toBe('parent');
+    clock += 5 * 60_000;
+    expect(sessions.actor(request, auth, null)).toBeNull();
   });
 });

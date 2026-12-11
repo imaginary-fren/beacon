@@ -159,7 +159,7 @@ export function FocusView({
       </header>
 
       <main className="focus-body">
-        {!guestActive && <RewardEntry members={members} memberId={memberId} demoEnabled={adventure && settings.rewardShopEnabled} />}
+        {!guestActive && <RewardEntry members={members} memberId={memberId} animations={completionAnimations} demoEnabled={adventure && settings.rewardShopEnabled} />}
         {choreError && <p role="alert" className="reward-error">{choreError}</p>}
         {adventure ? (
           <>

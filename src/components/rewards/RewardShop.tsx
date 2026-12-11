@@ -7,6 +7,7 @@ interface Props {
   member: FamilyMember;
   view: RewardShopView;
   hideUnaffordable?: boolean;
+  animations?: boolean;
   onClose: () => void;
   onRequest: (id: string) => Promise<void>;
   onCancel: (id: string) => Promise<void>;
@@ -27,17 +28,23 @@ function RewardArt({ reward }: { reward: RewardOffer }) {
   return reward.image ? <img src={reward.image} alt="" /> : <span aria-hidden="true">{reward.icon}</span>;
 }
 
-export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest, onCancel, onGoal, onSwitch }: Props) {
+export function RewardShop({ member, view, hideUnaffordable, animations = true, onClose, onRequest, onCancel, onGoal, onSwitch }: Props) {
   const [category, setCategory] = useState('');
   const [history, setHistory] = useState(false);
   const [selected, setSelected] = useState<RewardOffer | null>(null);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [sound, setSound] = useState(() => {
+    try { return localStorage.getItem('beacon_reward_sound') === 'on'; } catch { return false; }
+  });
+  const audio = useRef<AudioContext | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const confirmationId = useId();
   const saving = useRef(false);
   const { wallet, offers, requests, transactions, goal } = view;
+  const lastEarned = useRef(wallet.earned);
+  const [starsCollected, setStarsCollected] = useState(false);
   const categories = Array.from(new Set(offers.map((offer) => offer.category)));
   const visible = offers.filter((offer) => (!category || category === offer.category)
     && (!hideUnaffordable || offer.cost <= wallet.available));
@@ -45,13 +52,58 @@ export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest,
   const remaining = goal ? Math.max(0, goal.cost - wallet.available) : 0;
 
   useEffect(() => {
-    if (selected && dialog.current && !dialog.current.open) {
-      if (typeof dialog.current.showModal === 'function') dialog.current.showModal();
-      else dialog.current.setAttribute('open', '');
-    }
+    const modal = dialog.current;
+    if (!selected || !modal || modal.open) return;
+    const previousFocus = document.activeElement;
+    if (typeof modal.showModal === 'function') modal.showModal();
+    else modal.setAttribute('open', '');
+    return () => {
+      if (typeof modal.close === 'function' && modal.open) modal.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
   }, [selected]);
 
-  async function run(action: () => Promise<void>, success: string) {
+  useEffect(() => {
+    const gained = wallet.earned > lastEarned.current;
+    lastEarned.current = wallet.earned;
+    if (!gained) {
+      setStarsCollected(false);
+      return;
+    }
+    setStarsCollected(true);
+    const timer = window.setTimeout(() => setStarsCollected(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [wallet.earned]);
+
+  useEffect(() => () => { if (audio.current) void audio.current.close().catch(() => {}); }, []);
+
+  async function playSound() {
+    try {
+      const context = audio.current ??= new AudioContext();
+      if (context.state === 'suspended') await context.resume();
+      const start = context.currentTime;
+      for (const [index, pitch] of [523.25, 659.25, 783.99].entries()) {
+        const oscillator = context.createOscillator();
+        const volume = context.createGain();
+        const time = start + index * 0.065;
+        oscillator.frequency.setValueAtTime(pitch, time);
+        volume.gain.setValueAtTime(0.09, time);
+        volume.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+        oscillator.connect(volume).connect(context.destination);
+        oscillator.start(time);
+        oscillator.stop(time + 0.17);
+      }
+    } catch { /* Sound is optional on browsers without Web Audio. */ }
+  }
+
+  function toggleSound() {
+    const next = !sound;
+    setSound(next);
+    try { localStorage.setItem('beacon_reward_sound', next ? 'on' : 'off'); } catch { /* Device storage is optional. */ }
+    if (next) void playSound();
+  }
+
+  async function run(action: () => Promise<void>, success: string, celebrate = false) {
     if (saving.current) return;
     saving.current = true;
     setPending(true);
@@ -61,6 +113,7 @@ export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest,
       await action();
       setMessage(success);
       setSelected(null);
+      if (celebrate && sound) void playSound();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'We couldn’t save that. Please try again.');
     } finally {
@@ -90,11 +143,12 @@ export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest,
   }
 
   return (
-    <section className="reward-shop" aria-label="Reward Shop">
+    <section className="reward-shop" data-motion={animations ? 'enabled' : 'off'} aria-label="Reward Shop">
       <header className="reward-shop-header">
         <div className="reward-shop-nav">
           <button type="button" onClick={onClose}><ArrowLeft size={19} /> Back</button>
           {onSwitch && <button type="button" onClick={onSwitch}>Switch profile</button>}
+          <button type="button" onClick={toggleSound} aria-pressed={sound}>Sound</button>
           <button type="button" aria-pressed={history} onClick={() => setHistory(!history)}><Wallet size={19} /> {history ? 'Shop' : 'My Rewards'}</button>
         </div>
         <div className="reward-shop-intro">
@@ -102,7 +156,7 @@ export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest,
             <span className="reward-avatar" aria-hidden="true">{/^(https?:\/\/|data:image\/)/i.test(member.avatar) ? <img src={member.avatar} alt="" /> : member.avatar}</span>
             <div><p>{member.name}’s adventure</p><h1>{history ? 'My Rewards' : 'Reward Shop'}</h1></div>
           </div>
-          <div className="reward-wallet"><Star aria-hidden="true" /><div><strong>{wallet.available}</strong><span>Stars available</span>{wallet.reserved > 0 && <span>{wallet.reserved} reserved</span>}</div></div>
+          <div className={`reward-wallet${starsCollected ? ' reward-wallet--collected' : ''}`}><Star aria-hidden="true" /><div aria-live="polite"><strong>{wallet.available}</strong><span>Stars available</span>{wallet.reserved > 0 && <span>{wallet.reserved} reserved</span>}</div></div>
         </div>
       </header>
       <div className="reward-shop-body">
@@ -128,10 +182,10 @@ export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest,
         ) : (
           <>
             {goal && (
-              <section className="reward-goal">
+              <section className={`reward-goal${!remaining && !goal.unavailable ? ' reward-goal--reached' : ''}`}>
                 <div className="reward-goal-art"><RewardArt reward={goal} /></div>
                 <div><span className="reward-category"><Target size={16} /> Your savings goal</span><h2>{goal.name}</h2>
-                  <p>{goal.unavailable ?? (remaining ? `${remaining} more stars to go` : 'You reached your goal!')}</p>
+                  <p role="status">{goal.unavailable ?? (remaining ? `${remaining} more stars to go` : 'You reached your goal!')}</p>
                   <progress aria-label="Savings goal progress" max={goal.cost} value={Math.min(wallet.available, goal.cost)} />
                   <span>{wallet.available} of {goal.cost} stars</span>
                 </div>
@@ -158,7 +212,7 @@ export function RewardShop({ member, view, hideUnaffordable, onClose, onRequest,
           <div className="reward-dialog-actions">
             <button type="button" autoFocus disabled={pending} onClick={() => { setSelected(null); setError(''); }}>Back</button>
             <button type="button" disabled={pending} onClick={() => void run(() => onGoal(selected.id), 'Savings goal set!')}>Set as goal</button>
-            {selected.cost <= wallet.available && <button type="button" className="reward-primary" disabled={pending || Boolean(selected.unavailable)} onClick={() => void run(() => onRequest(selected.id), 'Reward requested!')}>Confirm request</button>}
+            {selected.cost <= wallet.available && <button type="button" className="reward-primary" disabled={pending || Boolean(selected.unavailable)} onClick={() => void run(() => onRequest(selected.id), 'Reward requested!', true)}>Confirm request</button>}
           </div>
         </dialog>
       )}

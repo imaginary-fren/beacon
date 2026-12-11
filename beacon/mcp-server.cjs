@@ -40,7 +40,7 @@ const { checkOff } = require('./lib/chore-mutations.cjs');
 
 const SUPERVISOR_TOKEN = process.env.SUPERVISOR_TOKEN || '';
 const HA_URL = (process.env.HA_URL || 'http://supervisor/core').replace(/\/+$/, '');
-const DATA_DIR = process.env.DATA_DIR || '/data';
+const DATA_DIR = process.env.BEACON_DATA || process.env.DATA_DIR || '/data';
 
 const MCP_SERVER_INFO = {
   name: 'beacon',
@@ -463,9 +463,9 @@ const TOOLS = [
 
 const CHORE_WRITES = new Set(['beacon_manage_chore', 'beacon_create_chore', 'beacon_update_chore', 'beacon_delete_chore', 'beacon_process_payout']);
 
-function handleTool(name, args) {
+async function handleTool(name, args) {
   if (!CHORE_WRITES.has(name)) return executeTool(name, args);
-  return transact(DATA_DIR, async (state) => {
+  const result = await transact(DATA_DIR, async (state) => {
     if (!state) return { changed: false, value: await executeTool(name, args) };
     if (name !== 'beacon_manage_chore') {
       return { changed: false, value: { success: false, error: 'Use verified Parent Mode for chore edits and star corrections.' } };
@@ -486,8 +486,16 @@ function handleTool(name, args) {
       chores, members, settings: readJson(DATA_DIR, 'beacon-settings.json', {}),
       choreId: matching[0].id, memberId: assigned[0].id, undo: args.action === 'uncomplete', now: new Date(), actorId: 'mcp',
     });
-    return { changed: result.changed, value: { success: true, changed: result.changed, completion: result.completion } };
+    return { changed: result.changed, value: { success: true, changed: result.changed, completion: result.completion,
+      notices: result.events.filter((event) => event.event === 'beacon_reward_goal_reached') } };
   });
+  const { notices, ...body } = result;
+  if (SUPERVISOR_TOKEN && notices?.length) {
+    for (const notice of notices) {
+      void haRequest('POST', `/api/events/${notice.event}`, notice.data).catch(() => {});
+    }
+  }
+  return body;
 }
 
 async function executeTool(name, args) {
@@ -870,8 +878,13 @@ async function executeTool(name, args) {
 
       // Add balance info for child members
       const kidBalances = {};
+      const shop = readRewardState(DATA_DIR);
       for (const member of members) {
         if (member.role === 'child') {
+          if (shop) {
+            kidBalances[member.name] = { unit: 'stars', ...walletFor(shop, member.id) };
+            continue;
+          }
           const bal = calculateBalance(member.id);
           if (bal > 0) {
             kidBalances[member.name] = { balance_cents: bal, balance_display: `$${(bal / 100).toFixed(2)}` };

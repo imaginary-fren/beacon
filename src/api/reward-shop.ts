@@ -13,6 +13,7 @@ export interface RewardAccess {
   revision: number;
   timeZone: string | null;
   actor: RewardActor | null;
+  pendingCount?: number;
 }
 
 export async function rewardApi<T>(action: string, body?: object): Promise<T> {

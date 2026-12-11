@@ -4,10 +4,10 @@ import { demoRewardShop } from '../../demo/reward-shop';
 import { newRewardKey } from '../../api/reward-shop';
 import { RewardShop } from './RewardShop';
 
-export function RewardShopDemo({ member, onClose }: { member: FamilyMember; onClose: () => void }) {
+export function RewardShopDemo({ member, onClose, animations }: { member: FamilyMember; onClose: () => void; animations?: boolean }) {
   const [view, setView] = useState(() => demoRewardShop(35));
   return (
-    <RewardShop member={member} view={view} onClose={onClose}
+    <RewardShop member={member} view={view} onClose={onClose} animations={animations}
       onGoal={async (id) => setView((current) => ({ ...current, goal: current.offers.find((offer) => offer.id === id) ?? null }))}
       onRequest={async (id) => {
         const offer = view.offers.find((item) => item.id === id);

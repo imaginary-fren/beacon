@@ -47,6 +47,7 @@ async function fixture() {
   const data = join(home, 'data');
   await mkdir(data);
   await mkdir(join(home, 'dist'));
+  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><title>Beacon</title>');
   await cp(join(root, 'server.js'), join(home, 'server.js'));
   await cp(join(root, 'lib'), join(home, 'lib'), { recursive: true });
   const members = [
@@ -92,6 +93,7 @@ afterEach(async () => { await stop(); if (home) await rm(home, { recursive: true
 describe('Reward Shop HTTP permissions and persistence', () => {
   it('separates device pairing from profile permissions and preserves managed data across restart', async () => {
     const { url, data } = await fixture();
+    expect(await (await call(url, '/?display=alex&adventure=1')).text()).toContain('<title>Beacon</title>');
     const token = await pair(url);
     expect((await call(url, shop + 'configure', keyed({ enabled: true }), token)).status).toBe(403);
     const parent = await unlock(url, token, 'parent', '1346');

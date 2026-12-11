@@ -14,7 +14,7 @@ RUN npm run build
 # ---------- Runtime stage ----------
 FROM ${BUILD_FROM}
 
-RUN apk add --no-cache nodejs util-linux
+RUN apk add --no-cache nodejs flock
 
 WORKDIR /app
 

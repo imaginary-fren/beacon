@@ -18,7 +18,7 @@ export function demoRewardShop(available: number): RewardShopView {
   ] as const;
   const offers: RewardOffer[] = examples.map(([name, cost, icon, category], index) => ({
     id: String(index), name, cost, icon, category, description: name, eligibleIds: [],
-    archived: false, featured: index === 3 || index === 7,
+    archived: false, featured: index === 1 || index === 3 || index === 5 || index === 7,
     requiresApproval: true, createdAt: now, updatedAt: now,
   }));
   return {
