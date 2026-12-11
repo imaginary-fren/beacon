@@ -9,6 +9,7 @@ import {
   memberCreditedForCompletion,
 } from '../types/family';
 import { loadData, loadDataSync, saveData } from './beacon-store';
+import { managedCheckOff } from './reward-shop';
 import { advanceStreak, choreDayKey, localDayKey } from './date-keys';
 import { applyPrivilegeDecision, publishChoreEvents } from './chore-bridge';
 import {
@@ -180,6 +181,8 @@ export class FamilyStore {
     resetTime?: string | null,
     by?: ChoreCompletion['by'],
   ): Promise<ChoreCompletion> {
+    const managed = await managedCheckOff(choreId, memberId, false, by);
+    if (managed?.completion) return managed.completion;
     const chores = this.getChoresSync();
     const chore = chores.find((entry) => entry.id === choreId);
     const creditedMemberId = memberCreditedForCompletion(memberId, chore?.assigned_to, by);
@@ -229,6 +232,8 @@ export class FamilyStore {
   }
 
   async uncompleteChore(choreId: string, memberId: string, resetTime?: string | null): Promise<boolean> {
+    const managed = await managedCheckOff(choreId, memberId, true);
+    if (managed) return managed.changed;
     const completions = await this.getCompletions();
     const today = choreToday(resetTime);
     const index = completions.findIndex(

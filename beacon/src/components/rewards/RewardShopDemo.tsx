@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FamilyMember } from '../../types/family';
 import { demoRewardShop } from '../../demo/reward-shop';
+import { newRewardKey } from '../../api/reward-shop';
 import { RewardShop } from './RewardShop';
 
 export function RewardShopDemo({ member, onClose }: { member: FamilyMember; onClose: () => void }) {
@@ -15,7 +16,7 @@ export function RewardShopDemo({ member, onClose }: { member: FamilyMember; onCl
           ...current,
           wallet: { ...current.wallet, available: current.wallet.available - offer.cost, reserved: current.wallet.reserved + offer.cost },
           requests: [...current.requests, {
-            id: crypto.randomUUID(), childId: member.id, rewardId: offer.id, rewardName: offer.name, price: offer.cost,
+            id: newRewardKey(), childId: member.id, rewardId: offer.id, rewardName: offer.name, price: offer.cost,
             status: 'pending', createdAt: new Date().toISOString(), transactions: [],
           }],
         }));

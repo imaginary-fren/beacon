@@ -44,6 +44,9 @@ const {
   toPublicMembers,
 } = require('./lib/family-pins.cjs');
 const { handleVerifyPin } = require('./lib/verify-pin.cjs');
+const { readRewardState, projectedList, withDataLock } = require('./lib/reward-store.cjs');
+const { createProfileSessions } = require('./lib/profile-sessions.cjs');
+const { PREFIX: REWARD_PREFIX, createRewardRoutes, requireActor } = require('./lib/reward-shop-routes.cjs');
 const {
   credentialRequired,
   clientIp,
@@ -168,6 +171,23 @@ function requireSession(req, res) {
   }
   return auth;
 }
+
+const profiles = createProfileSessions({ dataDir: DATA_DIR, limiter: pinLimiter });
+const handleRewardShop = createRewardRoutes({
+  dataDir: DATA_DIR,
+  profiles,
+  authenticate: establishedSession,
+  collectBody,
+  send: json,
+  async postChoreEffects({ events, decision }) {
+    try {
+      if (events.length) await publishStoredChoreEvents(events);
+      if (decision) await applyStoredPrivileges([decision], { reason: 'check-off', localDate: events[0]?.data.local_date ?? '' });
+    } catch (error) {
+      console.warn('[beacon] chore side effects failed:', error.message);
+    }
+  },
+});
 
 function denyUpgrade(socket) {
   try {
@@ -770,9 +790,27 @@ async function handleDataApi(req, res) {
   }
 
   const filePath = path.join(DATA_DIR, `${key}.json`);
+  if (key === 'beacon-reward-shop') {
+    json(res, 403, { error: 'Use the authenticated Reward Shop API.' });
+    return;
+  }
 
   if (req.method === 'GET') {
     try {
+      const state = readRewardState(DATA_DIR);
+      if (state && key === 'beacon_payouts') return json(res, 403, { error: 'View payout history in Parent Mode.' });
+      if (state && key === 'beacon_completions') {
+        return json(res, 200, state.completions.map(({ star_transaction, star_occurrence, reward_unit, earned_stars, ...completion }) => completion));
+      }
+      if (state && key === 'beacon_streaks') return json(res, 200, state.streaks);
+      if (state && key === 'beacon-settings') {
+        const settings = await fsp.readFile(filePath, 'utf8').then(JSON.parse).catch((err) => {
+          if (err.code === 'ENOENT') return {};
+          throw err;
+        });
+        if (profiles.actor(req, establishedSession(req), state)?.role !== 'parent') delete settings.guestPin;
+        return json(res, 200, { ...settings, rewardShopEnabled: state.enabled });
+      }
       if (key === 'beacon_family_members') await migrateFamilyPins(DATA_DIR);
       const data = await fsp.readFile(filePath, 'utf8');
       const body = key === 'beacon_family_members'
@@ -797,20 +835,44 @@ async function handleDataApi(req, res) {
       const bodyBuf = await collectBody(req);
       const body = (bodyBuf || '{}').toString('utf8');
       const parsed = JSON.parse(body); // validate JSON
-      // The first rewrite of the meal plan keeps the previous file.
-      if (key === 'beacon_meal_plans') {
-        try { backupMealPlanFile(DATA_DIR); } catch { /* backup is best-effort */ }
-      }
-      if (key === 'beacon_family_members') {
-        if (!Array.isArray(parsed)) throw new Error('family members must be a list');
-        await migrateFamilyPins(DATA_DIR);
-        const stored = await readFamilyMemberList(DATA_DIR);
-        const merged = await mergeFamilyMembers(stored, parsed);
-        await atomicWriteJson(filePath, merged);
-      } else {
-        // Temp file plus rename, so a GET never reads a half-written JSON file.
-        await atomicWriteJson(filePath, parsed);
-      }
+      const protectedKeys = ['beacon_family_members', 'beacon-settings', 'beacon_chores', 'beacon_completions', 'beacon_streaks', 'beacon_payouts'];
+      const write = async () => {
+        const state = protectedKeys.includes(key) ? readRewardState(DATA_DIR) : null;
+        if (state && ['beacon_completions', 'beacon_streaks', 'beacon_payouts'].includes(key)) {
+          throw Object.assign(new Error('Use an authorised chore or wallet operation.'), { status: 403 });
+        }
+        if (state && ['beacon-settings', 'beacon_chores', 'beacon_family_members'].includes(key)) {
+          requireActor(profiles, req, establishedSession(req), state, 'parent');
+        }
+        // The first rewrite of the meal plan keeps the previous file.
+        if (key === 'beacon_meal_plans') {
+          try { backupMealPlanFile(DATA_DIR); } catch { /* backup is best-effort */ }
+        }
+        if (key === 'beacon_family_members') {
+          if (!Array.isArray(parsed)) throw new Error('family members must be a list');
+          await migrateFamilyPins(DATA_DIR);
+          const stored = await readFamilyMemberList(DATA_DIR);
+          if (!state && stored.some((member) => member.role === 'parent' && member.pinHash)) {
+            const securityChange = parsed.length !== stored.length || parsed.some((member) =>
+              Object.hasOwn(member ?? {}, 'pin') || !stored.some((previous) => member?.id === previous.id && member.role === previous.role));
+            if (securityChange) requireActor(profiles, req, establishedSession(req), null, 'parent');
+          }
+          const merged = await mergeFamilyMembers(stored, parsed);
+          if (state && !merged.some((member) => member.role === 'parent' && member.pinHash)) {
+            throw Object.assign(new Error('Keep at least one parent profile with a PIN.'), { status: 409 });
+          }
+          await atomicWriteJson(filePath, merged);
+        } else {
+          // Temp file plus rename, so a GET never reads a half-written JSON file.
+          if (key === 'beacon-settings') {
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('settings must be an object');
+            delete parsed.rewardShopEnabled;
+          }
+          await atomicWriteJson(filePath, parsed);
+        }
+      };
+      if (protectedKeys.includes(key)) await withDataLock(DATA_DIR, write);
+      else await write();
       if (key === 'beacon-settings') {
         let parsed = null;
         try { parsed = JSON.parse(body); } catch { parsed = null; }
@@ -821,7 +883,7 @@ async function handleDataApi(req, res) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
-      res.writeHead(err.message?.includes('too large') ? 413 : 400, { 'Content-Type': 'application/json' });
+      res.writeHead(err.status || (err.message?.includes('too large') ? 413 : 400), { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));
     }
     return;
@@ -1101,6 +1163,7 @@ async function readHaTimeZone() {
 }
 
 async function readJsonList(name) {
+  if (name === 'beacon_completions.json') return projectedList(DATA_DIR, name);
   try {
     const raw = await fsp.readFile(path.join(DATA_DIR, name), 'utf8');
     const parsed = JSON.parse(raw);
@@ -1177,7 +1240,7 @@ async function publishStoredChoreEvents(events) {
  * endpoint. Writes beacon_completions.json, then fires the same events and
  * privilege service calls as a toggle on the wall.
  */
-function completeChoreDeps() {
+function completeChoreDeps(req) {
   return {
     dataDir: DATA_DIR,
     now: () => new Date(),
@@ -1189,18 +1252,25 @@ function completeChoreDeps() {
       }
     },
     readResetTime: () => readStoredResetTime(DATA_DIR),
+    authorize: (state, memberId) => {
+      const auth = establishedSession(req);
+      if (auth.session?.kind === 'token') return auth.session.id;
+      const actor = requireActor(profiles, req, auth, state);
+      if (actor.role === 'parent' || actor.id === memberId) return actor.id;
+      throw Object.assign(new Error('That chore belongs to another profile.'), { status: 403 });
+    },
     publishEvents: publishStoredChoreEvents,
     applyPrivileges: (decisions) => applyStoredPrivileges(decisions, { reason: 'voice', localDate: '' }),
     log: (message) => console.warn(message),
   };
 }
 
-function runCompleteChore(chore, name) {
-  return completeStoredChore(completeChoreDeps(), { chore, name });
+function runCompleteChore(req, chore, name) {
+  return completeStoredChore(completeChoreDeps(req), { chore, name });
 }
 
 function handleCompleteChoreFromServer(req, res) {
-  handleCompleteChore(req, res, completeChoreDeps());
+  handleCompleteChore(req, res, completeChoreDeps(req));
 }
 
 function handleChoresLeftFromServer(req, res) {
@@ -1268,7 +1338,7 @@ function handleVoiceAction(req, res) {
 
       if (intent.name === 'complete_chore') {
         try {
-          const result = await runCompleteChore(intent.chore, intent.memberName || '');
+          const result = await runCompleteChore(req, intent.chore, intent.memberName || '');
           res.writeHead(result.status, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result.body));
         } catch (err) {
@@ -1446,6 +1516,21 @@ const server = http.createServer((req, res) => {
   // after this gate.
   if (credentialRequired(pathname, ingressTrusted(req))) {
     if (!requireSession(req, res)) return;
+  }
+
+  if (pathname.startsWith(REWARD_PREFIX)) {
+    void handleRewardShop(req, res, pathname);
+    return;
+  }
+
+  if (pathname.startsWith('/beacon-auth/devices') || pathname.startsWith('/beacon-auth/pairing-code') || pathname === '/beacon-auth/access-tokens') {
+    try {
+      const state = readRewardState(DATA_DIR);
+      if (state) requireActor(profiles, req, establishedSession(req), state, 'parent');
+    } catch (error) {
+      json(res, error.status || 500, { error: error.message });
+      return;
+    }
   }
 
   if (pathname === '/health') {

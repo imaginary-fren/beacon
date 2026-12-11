@@ -30,6 +30,9 @@ const { addCalendarDays, localDayKey } = require('./src/api/local-day-key.cjs');
 const { choreDayKey, resetTimeFromSettings } = require('./src/api/chore-day.cjs');
 const { applyMealMigration, mergeMealPlan, writeMealPlan } = require('./lib/meal-plan-files.cjs');
 const { migrateFamilyPins, toPublicMembers } = require('./lib/family-pins.cjs');
+const { readRewardState, projectedList, readJson, transact } = require('./lib/reward-store.cjs');
+const { walletFor } = require('./lib/reward-wallet.cjs');
+const { checkOff } = require('./lib/chore-mutations.cjs');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -173,6 +176,7 @@ function completionDayKey(completedAt, resetTime, daily) {
 }
 
 function loadJson(filename) {
+  if (filename === 'beacon_completions.json' && readRewardState(DATA_DIR)) return projectedList(DATA_DIR, filename);
   const fp = path.join(DATA_DIR, filename);
   try {
     return JSON.parse(fs.readFileSync(fp, 'utf8'));
@@ -191,6 +195,8 @@ function saveJson(filename, data) {
 
 /** Calculate a member's balance: total earned from completed chores minus payouts. */
 function calculateBalance(memberId) {
+  const state = readRewardState(DATA_DIR);
+  if (state) return walletFor(state, memberId).available * 100;
   const chores = loadJson('beacon_chores.json');
   const completions = loadJson('beacon_completions.json');
   const payouts = loadJson('beacon_payouts.json');
@@ -455,7 +461,36 @@ const TOOLS = [
 // Tool handlers
 // ---------------------------------------------------------------------------
 
-async function handleTool(name, args) {
+const CHORE_WRITES = new Set(['beacon_manage_chore', 'beacon_create_chore', 'beacon_update_chore', 'beacon_delete_chore', 'beacon_process_payout']);
+
+function handleTool(name, args) {
+  if (!CHORE_WRITES.has(name)) return executeTool(name, args);
+  return transact(DATA_DIR, async (state) => {
+    if (!state) return { changed: false, value: await executeTool(name, args) };
+    if (name !== 'beacon_manage_chore') {
+      return { changed: false, value: { success: false, error: 'Use verified Parent Mode for chore edits and star corrections.' } };
+    }
+    const chores = loadJson('beacon_chores.json');
+    const members = loadJson('beacon_family_members.json');
+    const memberName = String(args.member_name || '').toLowerCase();
+    const choreName = String(args.chore_name || '').toLowerCase();
+    const assigned = members.filter((member) => member.name.toLowerCase() === memberName);
+    const matching = chores.filter((chore) => chore.name.toLowerCase() === choreName);
+    if (assigned.length !== 1 || matching.length !== 1 || !matching[0].assigned_to.includes(assigned[0].id)) {
+      return { changed: false, value: { success: false, error: 'Choose an unambiguous chore and its assigned member.' } };
+    }
+    if (!['complete', 'uncomplete'].includes(args.action)) {
+      return { changed: false, value: { success: false, error: 'Unknown chore action.' } };
+    }
+    const result = checkOff(state, {
+      chores, members, settings: readJson(DATA_DIR, 'beacon-settings.json', {}),
+      choreId: matching[0].id, memberId: assigned[0].id, undo: args.action === 'uncomplete', now: new Date(), actorId: 'mcp',
+    });
+    return { changed: result.changed, value: { success: true, changed: result.changed, completion: result.completion } };
+  });
+}
+
+async function executeTool(name, args) {
   switch (name) {
     // ---- Lists ----
     case 'beacon_add_list_item': {
@@ -849,9 +884,14 @@ async function handleTool(name, args) {
 
     case 'beacon_get_balances': {
       const members = loadJson('beacon_family_members.json');
+      const state = readRewardState(DATA_DIR);
       const balances = {};
       for (const member of members) {
         if (member.role === 'child') {
+          if (state) {
+            balances[member.name] = { member_id: member.id, unit: 'stars', ...walletFor(state, member.id) };
+            continue;
+          }
           const bal = calculateBalance(member.id);
           balances[member.name] = { member_id: member.id, balance_cents: bal, balance_display: `$${(bal / 100).toFixed(2)}` };
         }
