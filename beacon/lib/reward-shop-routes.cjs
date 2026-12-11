@@ -3,6 +3,7 @@
 const { readList, readJson, readRewardState, transact } = require('./reward-store.cjs');
 const { checkOff } = require('./chore-mutations.cjs');
 const { demand, requireInt, initializeWallet, previewOpening, adjustWallet } = require('./reward-wallet.cjs');
+const { childView, changeRequest, requestReward } = require('./reward-shop.cjs');
 
 const PREFIX = '/beacon-api/reward-shop/';
 const SETTINGS = 'beacon-settings.json';
@@ -49,6 +50,14 @@ function createRewardRoutes(deps) {
         reply(200, { ...publicState(state), actor: profiles.actor(req, auth, state) });
         return;
       }
+      if (req.method === 'GET' && action === 'view') {
+        const state = readRewardState(dataDir);
+        demand(state?.enabled, 'The Reward Shop is closed.', 403);
+        const actor = profiles.actor(req, auth, state);
+        demand(actor?.role === 'child', 'Unlock a child profile to see its wallet.', 403);
+        reply(200, childView(state, actor.id, new Date()));
+        return;
+      }
       demand(req.method === 'POST', 'Method not allowed.', 405);
       demand(/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type'] || '')),
         'Expected JSON.', 415);
@@ -91,6 +100,13 @@ function createRewardRoutes(deps) {
           return { ...result, value: { ...result.value, repeat: !result.changed } };
         }
 
+        if (action === 'request' || action === 'transition') {
+          demand(state.enabled, 'The Reward Shop is closed.', 403);
+          const actor = requireActor(profiles, req, auth, state);
+          return once(state, actor, action, input, () => action === 'request'
+            ? requestReward(state, { ...input, actor, now })
+            : changeRequest(state, { ...input, actor, now }));
+        }
         const actor = requireActor(profiles, req, auth, state, 'parent');
         if (action === 'configure') {
           return once(state, actor, action, input, () => {
