@@ -1,6 +1,19 @@
 import type { TranslationKey } from './en';
 
 export const ja: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'アドベンチャーモード',
+  'adventure.displayStyle': '子ども用画面のスタイル',
+  'adventure.animations': '完了時のアニメーション',
+  'adventure.dailyProgress': '今日のミッション',
+  'adventure.progressCount': '{total} 件中 {done} 件完了',
+  'adventure.starsEarned': '獲得したスター',
+  'adventure.rewardsEarned': '獲得したごほうび',
+  'adventure.allDone': 'ミッションを全部クリア！よくできました！',
+  'adventure.noMissions': 'ここには今日のミッションはありません',
+  'adventure.loading': 'ミッションを読み込み中…',
+  'adventure.saveFailed': 'ミッションを更新できませんでした。もう一度タップしてください。',
+
   // ---- common ----
   'common.save': '保存',
   'common.cancel': 'キャンセル',

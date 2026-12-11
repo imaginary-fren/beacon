@@ -27,6 +27,20 @@ If no routine exists for the current time period, the next upcoming routine is s
 
 When every routine task and chore for the day is complete, the display shows a celebration screen: "All done — great job!"
 
+## Adventure Mode
+
+Adventure Mode is an optional Kid Display style for a family member. On a landscape tablet, the mission board shows Morning, Afternoon and Evening side by side. Each mission card shows the chore icon, reward and check-off state. Tap the card to complete the chore, or tap it again to undo. Completed cards stay on the board so they can still be undone.
+
+1. Open **Settings → Display → Kid Display** and choose a family member.
+2. Under **Kid Display style**, select **Adventure Mode**. Turn off **Completion animations** for a still display. Beacon also follows your device’s reduced-motion preference.
+3. Choose **Use on This Device** to save the assignment in this browser, or **Copy URL** for a kiosk bookmark. An Adventure bookmark uses `?display=<memberId>&adventure=1`. The animation setting adds `&adventureAnimations=0` when turned off.
+
+To return to the standard style, exit using the usual Kid Display gesture and start again with **Kid Display** selected. A bookmark with just `?display=<memberId>` opens the standard style.
+
+Choose the **Time of Day** in the [Chores](/docs/features/chores/) editor to place a chore in Morning, Afternoon or Evening. Existing chores start in Morning. These headings organize the board and all assigned chores can be checked off at any time. The family member's existing routine checklist appears below the board.
+
+**Today’s missions** counts the member’s assigned chores completed since the daily reset. **Stars earned** or **Rewards earned** totals the member’s credited check-offs for the configured weekly or monthly payout period, using the same chore values as the leaderboard. Choose **⭐** under **Settings → Chores → Rewards** to show stars. Routine checklist tasks have their own check-offs and do not earn rewards.
+
 ---
 
 ## Entering Kid Display Mode
@@ -43,7 +57,7 @@ Append `?display=<memberId>` to Beacon's URL. This is bookmarkable and is the be
 
 1. Open **Settings > Display**
 2. Under **Kid Display**, choose a family member
-3. Choose how to apply it:
+3. Choose the standard **Kid Display** style or **Adventure Mode**, then apply it in one of two ways.
    - **Use on This Device** — persists the assignment for this browser/device via localStorage
    - **Copy URL** — copies the bookmarkable `?display=<memberId>` URL for kiosk setups
 
@@ -127,4 +141,4 @@ Chore completions from Kid Display Mode are recorded under the same member ID us
 
 ### The "day" seems to roll over at the wrong local time
 
-Completions are date-stamped in UTC, consistent with how chores are recorded elsewhere in Beacon. If your timezone is far from UTC, the day can roll over during your local evening rather than at midnight local time. This is a known limitation — routine and chore state for "today" is always based on the UTC date.
+Check **Settings → Chores → Daily Reset Time** and the tablet's time zone. Chores roll over at the configured local time. Routine checklists roll over at local midnight.

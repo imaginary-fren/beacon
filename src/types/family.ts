@@ -34,6 +34,8 @@ export interface Chore {
   frequency: 'daily' | 'weekly' | 'once';
   value_cents: number;
   icon?: string; // emoji
+  /** Chore board group. Chores without this field appear under Morning. */
+  time_of_day?: Routine['time_of_day'];
 }
 
 /**
@@ -80,12 +82,23 @@ export interface Streak {
   last_chore_day?: string;
 }
 
+export const ROUTINE_PERIODS = ['morning', 'afternoon', 'evening'] as const;
+
 export interface Routine {
   id: string;
   name: string;
   member_id: string;
   tasks: RoutineTask[];
-  time_of_day: 'morning' | 'afternoon' | 'evening';
+  time_of_day: (typeof ROUTINE_PERIODS)[number];
+}
+
+export function groupChoresByPeriod(chores: readonly Chore[]): Record<Routine['time_of_day'], Chore[]> {
+  const grouped: Record<Routine['time_of_day'], Chore[]> = { morning: [], afternoon: [], evening: [] };
+  for (const chore of chores) {
+    const period = chore.time_of_day;
+    grouped[period === 'afternoon' || period === 'evening' ? period : 'morning'].push(chore);
+  }
+  return grouped;
 }
 
 export interface RoutineTask {

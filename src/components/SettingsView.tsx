@@ -30,7 +30,7 @@ import { FontSettings } from './FontSettings';
 import { getConfig } from '../config';
 import { isAddOn } from '../utils/ha-env';
 import { HomeSensorsSettings } from './HomeSensorsSettings';
-import { buildFocusUrl } from '../focus';
+import { buildFocusUrl, type FocusDisplay } from '../focus';
 import { useRoutines } from '../hooks/useRoutines';
 import { resolveCalendarColor, CALENDAR_COLOR_PRESETS } from '../types';
 import { useTranslation, type TranslationKey } from '../i18n';
@@ -78,7 +78,7 @@ interface SettingsViewProps {
   // Calendars
   calendars: Array<{ id: string; name: string; color?: string }>;
   // Kid Display
-  onEnterFocusMode: (memberId: string) => void;
+  onEnterFocusMode: (display: FocusDisplay) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,10 +102,12 @@ const NAV_ITEMS: Array<{ id: SettingsSection; labelKey: TranslationKey; icon: Re
 // ---------------------------------------------------------------------------
 
 function Toggle({
+  id,
   checked,
   onChange,
   disabled = false,
 }: {
+  id?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
@@ -113,6 +115,7 @@ function Toggle({
   return (
     <label className="settings-toggle">
       <input
+        id={id}
         type="checkbox"
         checked={checked}
         disabled={disabled}
@@ -241,6 +244,9 @@ export function SettingsView({
   const [memberFormMode, setMemberFormMode] = useState<'list' | 'add' | 'edit'>('list');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [kidDisplayMemberId, setKidDisplayMemberId] = useState('');
+  const [adventure, setAdventure] = useState(false);
+  const [completionAnimations, setCompletionAnimations] = useState(true);
+  const kidDisplay = { memberId: kidDisplayMemberId, adventure, completionAnimations };
   const [copiedFocusUrl, setCopiedFocusUrl] = useState(false);
   const [colorEditId, setColorEditId] = useState<string | null>(null);
   const [guestPinDraft, setGuestPinDraft] = useState(settings.guestPin);
@@ -1985,10 +1991,11 @@ export function SettingsView({
       <div className="settings-group">
         <div className="settings-row">
           <div>
-            <div className="settings-row-label">{t('settings.display.familyMemberLabel')}</div>
+            <label htmlFor="kid-display-member" className="settings-row-label">{t('settings.display.familyMemberLabel')}</label>
             <div className="settings-row-sublabel">{t('settings.display.familyMemberSublabel')}</div>
           </div>
           <select
+            id="kid-display-member"
             className="settings-select"
             value={kidDisplayMemberId}
             onChange={(e) => {
@@ -2007,6 +2014,34 @@ export function SettingsView({
         {kidDisplayMemberId && (
           <>
             <div className="settings-row">
+              <label htmlFor="kid-display-style" className="settings-row-label">{t('adventure.displayStyle')}</label>
+              <select
+                id="kid-display-style"
+                className="settings-select"
+                value={adventure ? 'adventure' : 'classic'}
+                onChange={(e) => {
+                  setAdventure(e.target.value === 'adventure');
+                  setCopiedFocusUrl(false);
+                }}
+              >
+                <option value="classic">{t('settings.display.kidDisplayTitle')}</option>
+                <option value="adventure">{t('adventure.title')}</option>
+              </select>
+            </div>
+            {adventure && (
+              <div className="settings-row">
+                <label htmlFor="adventure-animations" className="settings-row-label">{t('adventure.animations')}</label>
+                <Toggle
+                  id="adventure-animations"
+                  checked={completionAnimations}
+                  onChange={(enabled) => {
+                    setCompletionAnimations(enabled);
+                    setCopiedFocusUrl(false);
+                  }}
+                />
+              </div>
+            )}
+            <div className="settings-row">
               <div>
                 <div className="settings-row-label">{t('settings.display.useOnDeviceLabel')}</div>
                 <div className="settings-row-sublabel">
@@ -2016,7 +2051,7 @@ export function SettingsView({
               <button
                 type="button"
                 className="settings-btn settings-btn--primary"
-                onClick={() => onEnterFocusMode(kidDisplayMemberId)}
+                onClick={() => onEnterFocusMode(kidDisplay)}
               >
                 {t('common.start')}
               </button>
@@ -2032,7 +2067,7 @@ export function SettingsView({
                 type="button"
                 className="settings-btn"
                 onClick={() => {
-                  const url = buildFocusUrl(kidDisplayMemberId);
+                  const url = buildFocusUrl(kidDisplay);
                   if (!navigator.clipboard) {
                     window.prompt(t('settings.display.copyUrlPrompt'), url);
                     return;

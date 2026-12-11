@@ -58,6 +58,14 @@ function completedOnChoreDay(completedAt: string, today: string, resetTime?: str
   return choreDayKey(completedAt, null, resetTime) === today;
 }
 
+export function completionsForChoreDay(
+  completions: readonly ChoreCompletion[],
+  day: string,
+  resetTime?: string | null,
+): ChoreCompletion[] {
+  return completions.filter((completion) => completedOnChoreDay(completion.completed_at, day, resetTime));
+}
+
 /**
  * Family data store.
  *
@@ -120,7 +128,7 @@ export class FamilyStore {
     const chores = await this.getChores();
     const newChore: Chore = { ...chore, id: generateId() };
     chores.push(newChore);
-    await saveData(STORAGE_KEYS.chores, chores);
+    await saveData(STORAGE_KEYS.chores, chores, { awaitServer: true });
     return newChore;
   }
 
@@ -129,7 +137,7 @@ export class FamilyStore {
     const index = chores.findIndex((c) => c.id === id);
     if (index === -1) return null;
     chores[index] = { ...chores[index], ...data };
-    await saveData(STORAGE_KEYS.chores, chores);
+    await saveData(STORAGE_KEYS.chores, chores, { awaitServer: true });
     return chores[index];
   }
 
@@ -154,7 +162,7 @@ export class FamilyStore {
   async getCompletionsToday(resetTime?: string | null): Promise<ChoreCompletion[]> {
     const today = choreToday(resetTime);
     const completions = await this.getCompletions();
-    return completions.filter((c) => completedOnChoreDay(c.completed_at, today, resetTime));
+    return completionsForChoreDay(completions, today, resetTime);
   }
 
   async getCompletionsForPeriod(startDate: string, endDate: string): Promise<ChoreCompletion[]> {
@@ -176,7 +184,8 @@ export class FamilyStore {
     const chore = chores.find((entry) => entry.id === choreId);
     const creditedMemberId = memberCreditedForCompletion(memberId, chore?.assigned_to, by);
     const completions = await this.getCompletions();
-    const today = choreToday(resetTime);
+    const completedAt = new Date();
+    const today = choreDayKey(completedAt, null, resetTime);
     const existing = completions.find(
       (c) =>
         c.chore_id === choreId &&
@@ -191,18 +200,18 @@ export class FamilyStore {
     const completion: ChoreCompletion = {
       chore_id: choreId,
       member_id: creditedMemberId,
-      completed_at: new Date().toISOString(),
+      completed_at: completedAt.toISOString(),
       verified_by: verifiedBy,
       ...(by === 'guest' ? { by: 'guest' as const } : {}),
     };
     completions.push(completion);
-    await saveData(STORAGE_KEYS.completions, completions);
+    await saveData(STORAGE_KEYS.completions, completions, { awaitServer: true });
 
     // A guest check-off with no assignee is not a family member's chore.
     if (uncredited) return completion;
 
     // Count the streak on this chore day. Older streak rows are not rewritten.
-    await this.updateStreakForMember(creditedMemberId, resetTime);
+    await this.updateStreakForMember(creditedMemberId, completedAt, resetTime);
 
     const progressAfter = memberProgress(creditedMemberId, chores, completions, today, null, resetTime);
     void this.emitChoreChange({
@@ -232,7 +241,7 @@ export class FamilyStore {
     const chores = this.getChoresSync();
     const progressBefore = memberProgress(memberId, chores, completions, today, null, resetTime);
     completions.splice(index, 1);
-    await saveData(STORAGE_KEYS.completions, completions);
+    await saveData(STORAGE_KEYS.completions, completions, { awaitServer: true });
     const progressAfter = memberProgress(memberId, chores, completions, today, null, resetTime);
     void this.emitChoreChange({
       choreId,
@@ -312,17 +321,17 @@ export class FamilyStore {
    * A row that already counted this chore day is left untouched, including
    * rows saved before streaks stored `last_chore_day`.
    */
-  private async updateStreakForMember(memberId: string, resetTime?: string | null): Promise<void> {
+  private async updateStreakForMember(memberId: string, completedAt: Date, resetTime?: string | null): Promise<void> {
     const streaks = await this.getStreaks();
     const index = streaks.findIndex((streak) => streak.member_id === memberId);
     const existing: Streak = index === -1
       ? { member_id: memberId, current: 0, longest: 0, last_completed: '' }
       : streaks[index];
-    const updated = advanceStreak(existing, new Date(), null, resetTime);
+    const updated = advanceStreak(existing, completedAt, null, resetTime);
     if (updated === existing) return;
     if (index === -1) streaks.push(updated);
     else streaks[index] = updated;
-    await saveData(STORAGE_KEYS.streaks, streaks);
+    await saveData(STORAGE_KEYS.streaks, streaks, { awaitServer: true });
   }
 
   // --- Routines ---

@@ -1,6 +1,19 @@
 import type { TranslationKey } from './en';
 
 export const nl: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Avonturenmodus',
+  'adventure.displayStyle': 'Stijl van het kinderscherm',
+  'adventure.animations': 'Animaties bij voltooien',
+  'adventure.dailyProgress': 'Missies van vandaag',
+  'adventure.progressCount': '{done} van {total} voltooid',
+  'adventure.starsEarned': 'Verdiende sterren',
+  'adventure.rewardsEarned': 'Verdiende beloningen',
+  'adventure.allDone': 'Alle missies voltooid. Goed gedaan!',
+  'adventure.noMissions': 'Hier zijn vandaag geen missies',
+  'adventure.loading': 'Missies laden…',
+  'adventure.saveFailed': 'De missie is niet bijgewerkt. Tik er opnieuw op om het nog eens te proberen.',
+
   // ---- common ----
   'common.save': 'Opslaan',
   'common.cancel': 'Annuleren',

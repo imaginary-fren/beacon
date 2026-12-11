@@ -18,6 +18,7 @@ import './styles/magic-import.css';
 import './styles/settings.css';
 import './styles/weather.css';
 import './styles/focus.css';
+import './styles/adventure.css';
 import { initNativeBridge } from './native';
 import { applyStoredTheme } from './hooks/useTheme';
 import { bootstrapStoredFonts } from './fonts/apply';

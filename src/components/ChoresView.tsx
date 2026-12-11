@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { Chore, FamilyMember, STAR_CURRENCY, UNCREDITED_MEMBER_ID, formatChoreValue } from '../types/family';
+import { Chore, FamilyMember, ROUTINE_PERIODS, Routine, STAR_CURRENCY, UNCREDITED_MEMBER_ID, formatChoreValue, groupChoresByPeriod } from '../types/family';
+import { choreEarnings, chorePayoutRange } from '../api/chore-earnings';
 import { ChoreCard } from './ChoreCard';
 import { StreakBadge } from './StreakBadge';
 import { useChores } from '../hooks/useChores';
@@ -10,11 +11,13 @@ import { useTranslation } from '../i18n';
 import { completionCheckedByGuest, guestCompletionBy } from '../display/guest-mode';
 
 const CHORE_ICONS = ['🧹', '🍽️', '🐕', '🛏️', '📚', '🗑️', '👕', '🧺', '🪥', '🚿', '🧼', '💪'];
+const PERIOD_ICONS = { morning: '☀️', afternoon: '🌤️', evening: '🌙' };
 
 const EMPTY_CHORE_FORM = {
   name: '',
   value_cents: 100,
   frequency: 'daily' as Chore['frequency'],
+  time_of_day: 'morning' as Routine['time_of_day'],
   assigned_to: [] as string[],
   icon: '🧹',
 };
@@ -179,6 +182,8 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
   const { settings } = useSettings();
   const {
     chores,
+    completions,
+    loaded,
     addChore,
     updateChore,
     removeChore,
@@ -196,6 +201,11 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
   const [newChore, setNewChore] = useState({ ...EMPTY_CHORE_FORM });
 
   const isEditing = editingChoreId !== null;
+  const [payoutStart, payoutEnd] = chorePayoutRange(new Date(), settings.payoutSchedule);
+  const earnings = useMemo(() => new Map(
+    choreEarnings(chores, completions, payoutStart, payoutEnd).map(({ member_id, total_cents }) => [member_id, total_cents]),
+  ), [chores, completions, payoutStart, payoutEnd]);
+  const starRewards = settings.currencySymbol === STAR_CURRENCY;
 
   const openAddForm = (presetMemberId?: string) => {
     setNewChore({
@@ -211,6 +221,7 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
       name: chore.name,
       value_cents: chore.value_cents,
       frequency: chore.frequency,
+      time_of_day: chore.time_of_day ?? 'morning',
       assigned_to: [...chore.assigned_to],
       icon: chore.icon || '🧹',
     });
@@ -225,24 +236,14 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
   };
 
   const handleSaveChore = () => {
-    if (!newChore.name.trim()) return;
+    const name = newChore.name.trim();
+    if (!name) return;
 
+    const chore = { ...newChore, name };
     if (isEditing) {
-      updateChore(editingChoreId, {
-        name: newChore.name.trim(),
-        value_cents: newChore.value_cents,
-        frequency: newChore.frequency,
-        assigned_to: newChore.assigned_to,
-        icon: newChore.icon,
-      });
+      updateChore(editingChoreId, chore);
     } else {
-      addChore({
-        name: newChore.name.trim(),
-        value_cents: newChore.value_cents,
-        frequency: newChore.frequency,
-        assigned_to: newChore.assigned_to,
-        icon: newChore.icon,
-      });
+      addChore(chore);
     }
 
     handleCloseForm();
@@ -266,9 +267,11 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
 
   const memberChoreGroups = members.map((member) => ({
     member,
-    chores: getChoresForMember(member.id),
+    routines: groupChoresByPeriod(getChoresForMember(member.id)),
     progress: getMemberProgress(member.id),
     streak: getStreakForMember(member.id),
+    balance: formatChoreValue(earnings.get(member.id) ?? 0, settings.currencySymbol)
+      || (starRewards ? `0 ${STAR_CURRENCY}` : `${settings.currencySymbol}0.00`),
   }));
 
   const unassignedChores = chores.filter((c) => c.assigned_to.length === 0);
@@ -342,59 +345,85 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
             className="chores-family-grid"
             style={{ '--member-count': members.length } as React.CSSProperties}
           >
-          {memberChoreGroups.map(({ member, chores: memberChores, progress, streak }) => (
-            <section key={member.id} className="chores-member-col">
-              <div className="dash-member-header">
+          {memberChoreGroups.map(({ member, routines, progress, streak, balance }) => (
+            <section key={member.id} className="chores-member-col" aria-label={member.name}>
+              <header className="chores-member-header">
                 <span
                   className="dash-member-avatar"
+                  aria-hidden="true"
                   style={{ backgroundColor: member.color + '22', borderColor: member.color }}
                 >
                   {member.avatar}
                 </span>
-                <span className="dash-member-name" style={{ color: member.color }}>
-                  {member.name}
-                </span>
-                <StreakBadge streak={streak} size="sm" />
-              </div>
+                <div className="chores-member-identity">
+                  <h2>{member.name}</h2>
+                  <StreakBadge streak={streak} size="sm" />
+                </div>
+                <div className="chores-member-rewards">
+                  <strong>{loaded ? balance : '…'}</strong>
+                  <span>{t(starRewards ? 'adventure.starsEarned' : 'adventure.rewardsEarned')}</span>
+                  <span>{t(settings.payoutSchedule === 'monthly' ? 'leaderboard.thisMonth' : 'leaderboard.thisWeek')}</span>
+                </div>
+              </header>
 
-              {memberChores.length > 0 && (
+              {progress.total > 0 && (
                 <div className="chores-progress">
-                  <div className="chores-progress-bar">
+                  <div className="chores-progress-label">
+                    <span>{t('adventure.dailyProgress')}</span>
+                    <span className="chores-progress-text">{progress.completed} / {progress.total}</span>
+                  </div>
+                  <div
+                    className="chores-progress-bar"
+                    role="progressbar"
+                    aria-label={t('adventure.dailyProgress')}
+                    aria-valuenow={progress.completed}
+                    aria-valuemax={progress.total}
+                    aria-valuetext={t('adventure.progressCount', { done: progress.completed, total: progress.total })}
+                  >
                     <div
                       className="chores-progress-fill"
                       style={{
-                        width: `${progress.total > 0 ? (progress.completed / progress.total) * 100 : 0}%`,
+                        width: `${(progress.completed / progress.total) * 100}%`,
                         backgroundColor: member.color,
                       }}
                     />
                   </div>
-                  <span className="chores-progress-text">
-                    {progress.completed}/{progress.total}
-                  </span>
                 </div>
               )}
 
               <div className="chores-member-col-list">
-                {memberChores.length === 0 ? (
+                {progress.total === 0 ? (
                   <div className="chores-member-empty">{t('chores.noChoresAssigned')}</div>
-                ) : (
-                  <div className="chores-list">
-                    {memberChores.map((chore) => (
-                      <ChoreCard
-                        key={`${chore.id}-${member.id}`}
-                        chore={chore}
-                        member={member}
-                        isCompleted={isChoreCompletedToday(chore.id, member.id)}
-                        onComplete={() => completeChore(chore.id, member.id, guestCompletionBy(guestActive))}
-                        onUncomplete={() => uncompleteChore(chore.id, member.id)}
-                        onEdit={guestActive ? undefined : () => handleStartEdit(chore)}
-                        onDelete={guestActive ? undefined : () => handleDeleteChore(chore.id)}
-                        checkedOffByGuest={checkedByGuest(chore.id, member.id)}
-                        currencySymbol={settings.currencySymbol}
-                      />
-                    ))}
-                  </div>
-                )}
+                ) : ROUTINE_PERIODS.map((period) => {
+                  const label = t(`settings.family.${period}`);
+                  return (
+                    <section className="chores-period" key={period} aria-label={label}>
+                      <h3 className="chores-period-title">
+                        <span aria-hidden="true">{PERIOD_ICONS[period]}</span>
+                        {label}
+                      </h3>
+                      {routines[period].length === 0 ? (
+                        <p className="chores-member-empty">{t('chores.noChoresAssigned')}</p>
+                      ) : (
+                        <div className="chores-list">
+                          {routines[period].map((chore) => (
+                            <ChoreCard
+                              key={chore.id}
+                              chore={chore}
+                              isCompleted={isChoreCompletedToday(chore.id, member.id)}
+                              onComplete={() => completeChore(chore.id, member.id, guestCompletionBy(guestActive))}
+                              onUncomplete={() => uncompleteChore(chore.id, member.id)}
+                              onEdit={guestActive ? undefined : () => handleStartEdit(chore)}
+                              onDelete={guestActive ? undefined : () => handleDeleteChore(chore.id)}
+                              checkedOffByGuest={checkedByGuest(chore.id, member.id)}
+                              currencySymbol={settings.currencySymbol}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
 
               {!guestActive && (
@@ -494,6 +523,20 @@ export function ChoresView({ guestActive = false }: { guestActive?: boolean }) {
                   <option value="daily">{t('chores.daily')}</option>
                   <option value="weekly">{t('chores.weekly')}</option>
                   <option value="once">{t('chores.oneTime')}</option>
+                </select>
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="chore-time-of-day">{t('settings.family.timeOfDayLabel')}</label>
+                <select
+                  id="chore-time-of-day"
+                  className="form-select"
+                  value={newChore.time_of_day}
+                  onChange={(e) => setNewChore((f) => ({ ...f, time_of_day: e.target.value as Routine['time_of_day'] }))}
+                >
+                  {ROUTINE_PERIODS.map((period) => (
+                    <option key={period} value={period}>{t(`settings.family.${period}`)}</option>
+                  ))}
                 </select>
               </div>
 

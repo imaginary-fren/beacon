@@ -1,12 +1,16 @@
 import { useState, useEffect, useMemo, useRef, useCallback, CSSProperties } from 'react';
 import { format } from 'date-fns';
-import { useFamily } from '../../hooks/useFamily';
-import { useChores } from '../../hooks/useChores';
+import type { useChores } from '../../hooks/useChores';
 import { useRoutines } from '../../hooks/useRoutines';
 import { BeaconSettings } from '../../hooks/useSettings';
+import { completionsForChoreDay } from '../../api/family';
+import { choreDayKey } from '../../api/date-keys';
+import type { FamilyMember } from '../../types/family';
+import { useTranslation } from '../../i18n';
 import { ScreenSaver } from '../ScreenSaver';
 import { RoutineCard } from './RoutineCard';
 import { FocusChores } from './FocusChores';
+import { AdventureChores } from './AdventureChores';
 import { pickRoutine, getTimeOfDay } from './period';
 import { HiddenCornerGesture, type HiddenCornerGestureHandle } from '../HiddenCornerGesture';
 import { kioskHotCorner } from '../../display/hidden-gesture';
@@ -14,7 +18,11 @@ import { GuestBadge } from '../GuestBadge';
 
 interface FocusViewProps {
   memberId: string;
+  members: FamilyMember[];
+  choresApi: ReturnType<typeof useChores>;
   settings: BeaconSettings;
+  adventure?: boolean;
+  completionAnimations?: boolean;
   onExit: () => void;
   guestActive?: boolean;
   onEnterGuest?: () => void;
@@ -29,15 +37,18 @@ const GREETINGS = {
 
 export function FocusView({
   memberId,
+  members,
+  choresApi,
   settings,
+  adventure = false,
+  completionAnimations = true,
   onExit,
   guestActive = false,
   onEnterGuest,
   onExitGuest,
 }: FocusViewProps) {
-  const { members } = useFamily();
+  const { t } = useTranslation();
   const routinesApi = useRoutines(memberId);
-  const choresApi = useChores();
 
   const member = members.find((m) => m.id === memberId);
 
@@ -52,8 +63,8 @@ export function FocusView({
   const { refresh: refreshChores } = choresApi;
   useEffect(() => {
     const t = setInterval(() => {
-      refreshRoutines();
-      refreshChores();
+      void refreshRoutines();
+      void refreshChores();
     }, 5 * 60 * 1000);
     return () => clearInterval(t);
   }, [refreshRoutines, refreshChores]);
@@ -79,13 +90,11 @@ export function FocusView({
     () => choresApi.chores.filter((c) => c.assigned_to.includes(memberId)),
     [choresApi.chores, memberId]
   );
+  const choreDay = choreDayKey(now, null, choresApi.resetTime);
   const completedChoreIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const c of choresApi.completionsToday) {
-      if (c.member_id === memberId) ids.add(c.chore_id);
-    }
-    return ids;
-  }, [choresApi.completionsToday, memberId]);
+    const completions = completionsForChoreDay(choresApi.completions, choreDay, choresApi.resetTime);
+    return new Set(completions.filter((entry) => entry.member_id === memberId).map((entry) => entry.chore_id));
+  }, [choresApi.completions, choresApi.resetTime, choreDay, memberId]);
 
   const pick = pickRoutine(routinesApi.routines, now);
 
@@ -101,16 +110,33 @@ export function FocusView({
   const choresDone = memberChores.every((c) => completedChoreIds.has(c.id));
   const hadItems = currentRoutineTasks.length + memberChores.length > 0;
   const allDone = hadItems && routineDone && choresDone;
+  const routineCard = pick && (
+    <RoutineCard
+      routine={pick.routine}
+      label={pick.label}
+      interactive={pick.isCurrent}
+      completionAnimations={!adventure || completionAnimations}
+      isTaskCompleted={(taskId) => routinesApi.isTaskCompletedToday(pick.routine.id, taskId, memberId)}
+      onToggleTask={(taskId) => routinesApi.toggleTask(pick.routine, taskId)}
+    />
+  );
+  const toggleChore = (choreId: string, done: boolean) => (
+    done
+      ? choresApi.uncompleteChore(choreId, memberId)
+      : choresApi.completeChore(choreId, memberId, guestActive ? 'guest' : undefined)
+  );
 
   return (
-    <div className="focus-view" style={{ '--focus-accent': member.color } as CSSProperties}>
+    <div className={`focus-view${adventure ? ' focus-view--adventure' : ''}`} style={{ '--focus-accent': member.color } as CSSProperties}>
       <header className="focus-header">
         <div className="focus-member">
           <span
             className="focus-avatar"
             style={{ borderColor: member.color, backgroundColor: member.color + '22' }}
           >
-            {member.avatar}
+            {adventure && /^(https?:\/\/|data:image\/)/i.test(member.avatar)
+              ? <img src={member.avatar} alt="" />
+              : member.avatar}
           </span>
           <div>
             <div className="focus-greeting">{GREETINGS[getTimeOfDay(now)]},</div>
@@ -126,33 +152,37 @@ export function FocusView({
       </header>
 
       <main className="focus-body">
-        {allDone ? (
+        {adventure ? (
+          <>
+            {settings.choresEnabled ? (
+              <AdventureChores
+                memberId={memberId}
+                chores={choresApi.chores}
+                completions={choresApi.completions}
+                completedIds={completedChoreIds}
+                loaded={choresApi.loaded}
+                now={now}
+                currencySymbol={settings.currencySymbol}
+                payoutSchedule={settings.payoutSchedule}
+                completionAnimations={completionAnimations}
+                onToggle={toggleChore}
+              />
+            ) : <div className="focus-empty">{t('app.choresDisabled')}</div>}
+            {routineCard}
+          </>
+        ) : allDone ? (
           <div className="focus-celebration">
             <div className="focus-celebration-emoji">🎉</div>
             <div className="focus-celebration-title">All done — great job!</div>
           </div>
         ) : (
           <>
-            {pick && (
-              <RoutineCard
-                routine={pick.routine}
-                label={pick.label}
-                interactive={pick.isCurrent}
-                isTaskCompleted={(taskId) =>
-                  routinesApi.isTaskCompletedToday(pick.routine.id, taskId, memberId)
-                }
-                onToggleTask={(taskId) => routinesApi.toggleTask(pick.routine, taskId)}
-              />
-            )}
+            {routineCard}
             <FocusChores
               chores={memberChores}
               completedIds={completedChoreIds}
               currencySymbol={settings.currencySymbol}
-              onToggle={(choreId) =>
-                completedChoreIds.has(choreId)
-                  ? choresApi.uncompleteChore(choreId, memberId)
-                  : choresApi.completeChore(choreId, memberId, guestActive ? 'guest' : undefined)
-              }
+              onToggle={(choreId) => void toggleChore(choreId, completedChoreIds.has(choreId))}
             />
             {!pick && memberChores.length === 0 && (
               <div className="focus-empty">

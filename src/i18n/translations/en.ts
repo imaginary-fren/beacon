@@ -6,6 +6,19 @@
  * Keys use `{placeholder}` for interpolated values (see `src/i18n/index.tsx`).
  */
 export const en = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Adventure Mode',
+  'adventure.displayStyle': 'Kid Display style',
+  'adventure.animations': 'Completion animations',
+  'adventure.dailyProgress': 'Today’s missions',
+  'adventure.progressCount': '{done} of {total} complete',
+  'adventure.starsEarned': 'Stars earned',
+  'adventure.rewardsEarned': 'Rewards earned',
+  'adventure.allDone': 'All missions complete. Great job!',
+  'adventure.noMissions': 'No missions here today',
+  'adventure.loading': 'Loading missions…',
+  'adventure.saveFailed': 'The mission didn’t update. Tap it again to retry.',
+
   // ---- common ----
   'common.save': 'Save',
   'common.cancel': 'Cancel',

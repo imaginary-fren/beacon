@@ -1,0 +1,319 @@
+.settings-toggle #adventure-animations {
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+#adventure-animations:focus-visible + .settings-toggle-track {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.focus-view--adventure .focus-header {
+  padding: 12px clamp(16px, 3.5vw, 48px);
+  background: var(--bg-header);
+}
+
+.focus-view--adventure .focus-avatar {
+  inline-size: 52px;
+  block-size: 52px;
+  overflow: hidden;
+}
+
+.focus-view--adventure .focus-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.focus-view--adventure .focus-body {
+  min-height: 0;
+  max-width: 1320px;
+  padding: clamp(12px, 2.4vw, 28px) clamp(12px, 3vw, 40px) 36px;
+  overscroll-behavior-y: contain;
+}
+
+.focus-view--adventure .focus-body > .focus-card {
+  flex-shrink: 0;
+}
+
+.adventure-summary {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.adventure-progress,
+.adventure-balance {
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 20px;
+  padding: 14px 20px;
+}
+
+.adventure-progress {
+  flex: 1 1 260px;
+  background: linear-gradient(115deg,
+    color-mix(in srgb, var(--focus-accent, var(--accent)) 14%, var(--bg-surface)),
+    var(--bg-surface) 72%);
+}
+
+.adventure-progress h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3.2vw, 2.5rem);
+  line-height: 1.1;
+}
+
+.adventure-progress-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-weight: 650;
+}
+
+.adventure-progress progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 12px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-secondary);
+  accent-color: var(--focus-accent, var(--accent));
+}
+
+.adventure-progress progress::-webkit-progress-bar {
+  background: var(--bg-secondary);
+}
+
+.adventure-progress progress::-webkit-progress-value {
+  background: var(--focus-accent, var(--accent));
+  border-radius: 999px;
+}
+
+.adventure-progress progress::-moz-progress-bar {
+  background: var(--focus-accent, var(--accent));
+  border-radius: 999px;
+}
+
+.adventure-balance {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: color-mix(in srgb, var(--color-brand) 13%, var(--bg-surface));
+}
+
+.adventure-balance-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  color: var(--color-brand-text, var(--text-secondary));
+  fill: currentColor;
+}
+
+.adventure-balance-label,
+.adventure-balance span {
+  color: var(--text-secondary);
+}
+
+.adventure-balance strong {
+  display: block;
+  font-size: 1.65rem;
+  line-height: 1.2;
+}
+
+.adventure-routines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.adventure-routine {
+  --routine-color: var(--color-brand);
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--routine-color) 35%, var(--border, var(--grid-lines)));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--routine-color) 9%, var(--bg-secondary));
+}
+
+.adventure-routine--afternoon {
+  --routine-color: var(--color-cat-teal);
+}
+
+.adventure-routine--evening {
+  --routine-color: var(--color-cat-lavender);
+}
+
+.adventure-routine h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 5px 8px;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  line-height: 1.2;
+}
+
+.adventure-routine h2[aria-current] {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--routine-color) 16%, var(--bg-surface));
+}
+
+.adventure-routine h2 svg {
+  flex-shrink: 0;
+}
+
+.adventure-missions {
+  display: grid;
+  gap: 9px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.adventure-mission {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "icon name check" "icon reward check";
+  align-items: center;
+  align-content: center;
+  gap: 2px 10px;
+  min-height: 78px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 14px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow);
+  color: var(--text-primary);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  text-align: start;
+  font: inherit;
+}
+
+.adventure-mission[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-success) 8%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--color-success) 40%, var(--border, var(--grid-lines)));
+}
+
+.adventure-mission[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.adventure-mission:not([aria-disabled]):active {
+  box-shadow: inset 0 0 0 2px var(--routine-color);
+}
+
+.adventure-mission:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.adventure-mission-icon,
+.adventure-mission-check {
+  display: grid;
+  place-items: center;
+}
+
+.adventure-mission-icon {
+  grid-area: icon;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--routine-color) 16%, var(--bg-secondary));
+  inline-size: 42px;
+  block-size: 42px;
+  font-size: 1.55rem;
+}
+
+.adventure-mission-name {
+  grid-area: name;
+  font-size: clamp(0.98rem, 1.55vw, 1.17rem);
+  font-weight: 700;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.adventure-mission-reward {
+  grid-area: reward;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.adventure-mission-check {
+  grid-area: check;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+
+.adventure-mission[aria-pressed="true"] .adventure-mission-check {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-success) 32%, var(--bg-surface));
+}
+
+.adventure-empty,
+.adventure-notice {
+  margin: 0;
+  padding: 12px;
+  color: var(--text-secondary);
+}
+
+.adventure-notice {
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-success) 12%, var(--bg-surface));
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.adventure-notice--error {
+  background: color-mix(in srgb, var(--color-error) 14%, var(--bg-surface));
+}
+
+@media (min-width: 740px) and (orientation: landscape) {
+  .adventure-routines {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .adventure-mission--celebrate .adventure-mission-check {
+    animation: adventure-check-pop 460ms ease-out;
+  }
+
+  @keyframes adventure-check-pop {
+    35% {
+      transform: scale(1.24);
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-success) 24%, transparent);
+    }
+    100% {
+      transform: scale(1);
+      box-shadow: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-view--adventure .focus-check-box {
+    transition: none;
+  }
+
+  .focus-view--adventure .focus-check-row--completing .focus-check-box {
+    transform: none;
+  }
+}

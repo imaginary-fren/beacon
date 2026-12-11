@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ChoreCard } from './ChoreCard';
 import { TaskChecklist } from './TaskChecklist';
-import type { Chore, FamilyMember } from '../types/family';
-
-const member: FamilyMember = {
-  id: 'ada',
-  name: 'Ada',
-  avatar: '👧',
-  color: '#3b82f6',
-  role: 'child',
-};
+import type { Chore } from '../types/family';
 
 const chore: Chore = {
   id: 'dishes',
@@ -25,7 +17,6 @@ describe('Checked off by Guest', () => {
     render(
       <ChoreCard
         chore={chore}
-        member={member}
         isCompleted
         checkedOffByGuest
         onComplete={() => {}}
@@ -50,7 +41,6 @@ describe('Checked off by Guest', () => {
     render(
       <ChoreCard
         chore={chore}
-        member={member}
         isCompleted
         onComplete={() => {}}
         onUncomplete={() => {}}
