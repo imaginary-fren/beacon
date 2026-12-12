@@ -1,16 +1,17 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { readList, readJson, readRewardState, transact } = require('./reward-store.cjs');
 const { checkOff } = require('./chore-mutations.cjs');
-const { demand, requireInt, initializeWallet, previewOpening, adjustWallet, walletFor } = require('./reward-wallet.cjs');
+const { demand, requireInt, initializeWallet, previewOpening, adjustWallet, walletFor, rewardCurrency } = require('./reward-wallet.cjs');
 const { childView, changeRequest, requestReward, saveReward, setGoal, goalEvent, requestEvent } = require('./reward-shop.cjs');
 
 const PREFIX = '/beacon-api/reward-shop/';
 const SETTINGS = 'beacon-settings.json';
 
-function publicState(state) {
-  return { managed: !!state, enabled: Boolean(state?.enabled), revision: state?.revision ?? 0, timeZone: state?.timeZone ?? null };
+function publicState(state, currencySymbol) {
+  return { managed: !!state, enabled: Boolean(state?.enabled), revision: state?.revision ?? 0, timeZone: state?.timeZone ?? null, currencySymbol };
 }
 
 function requireActor(profiles, req, auth, state, role) {
@@ -22,6 +23,33 @@ function requireActor(profiles, req, auth, state, role) {
 function requireChild(dataDir, id) {
   demand(readList(dataDir, 'beacon_family_members.json').some((member) => member.id === id && member.role === 'child'),
     'Choose a child profile.', 400);
+}
+
+function editChores(chores, { operation, id, changes, expected }) {
+  demand(typeof id === 'string' && id.length > 0 && id.length <= 120, 'Choose a valid chore.', 400);
+  const index = chores.findIndex((entry) => entry.id === id);
+  const current = chores[index];
+  if (operation === 'delete') {
+    if (!current) return { chore: null, changed: false };
+    demand(isDeepStrictEqual(current, expected), 'This chore changed on another device. Close and reopen it to review the latest details.');
+    chores.splice(index, 1);
+    return { chore: null, changed: true };
+  }
+  demand(['create', 'update'].includes(operation) && changes && typeof changes === 'object' && !Array.isArray(changes),
+    'Enter a valid chore change.', 400);
+  const chore = { ...(operation === 'update' ? current : undefined), ...changes, id };
+  demand(typeof chore.name === 'string' && chore.name.trim() && ['daily', 'weekly', 'once'].includes(chore.frequency)
+    && Number.isSafeInteger(chore.value_cents) && chore.value_cents >= 0 && Array.isArray(chore.assigned_to)
+    && chore.assigned_to.every((entry) => typeof entry === 'string'), 'Enter a valid chore name, value, schedule and assignees.', 400);
+  if (isDeepStrictEqual(chore, current)) return { chore: current, changed: false };
+  if (operation === 'create') {
+    demand(!current, 'A chore with that ID already exists.');
+    chores.push(chore);
+  } else {
+    demand(current && isDeepStrictEqual(current, expected), 'This chore changed on another device. Close and reopen it to review the latest details.');
+    chores[index] = chore;
+  }
+  return { chore, changed: true };
 }
 
 function once(state, actor, action, input, run) {
@@ -39,7 +67,8 @@ function once(state, actor, action, input, run) {
 }
 
 function createRewardRoutes(deps) {
-  const { dataDir, profiles, authenticate, collectBody, send, postChoreEffects, postRewardEvents } = deps;
+  const { dataDir, profiles, authenticate, collectBody, send, postChoreEffects, postRewardEvents, writeChores, writeCompletions } = deps;
+  const currentCurrency = () => rewardCurrency(readJson(dataDir, SETTINGS, {}));
   return async (req, res, pathname) => {
     const reply = (status, body, headers) => send(res, status, body, headers);
     try {
@@ -49,8 +78,22 @@ function createRewardRoutes(deps) {
       if (req.method === 'GET' && action === 'access') {
         const state = readRewardState(dataDir);
         const actor = profiles.actor(req, auth, state);
-        const pendingCount = actor?.role === 'parent' ? state?.requests.filter((entry) => entry.status === 'pending').length ?? 0 : undefined;
-        reply(200, { ...publicState(state), actor, pendingCount });
+        const guest = state ? profiles.guest(req, auth) : null;
+        const wallets = state && actor
+          ? readList(dataDir, 'beacon_family_members.json').filter((member) => member.role === 'child'
+            && (actor.role === 'parent' || actor.id === member.id)).map(({ id }) => {
+            const { available, initialized } = walletFor(state, id);
+            return { memberId: id, available, initialized };
+          }) : undefined;
+        const pending = actor?.role === 'parent' ? state?.requests.filter((entry) => entry.status === 'pending') ?? [] : undefined;
+        const approvalTasks = state?.enabled && pending?.length ? {
+          assignedParentIds: readList(dataDir, 'beacon_family_members.json')
+            .filter((member) => member.role === 'parent')
+            .map((member) => member.id),
+          requests: pending.map(({ id, childId, rewardName, price }) => ({ id, childId, rewardName, price })),
+        } : undefined;
+        reply(200, { ...publicState(state, currentCurrency()), actor, wallets, guest,
+          guestConfigured: Boolean(state && profiles.guestConfigured()), pendingCount: pending?.length, approvalTasks });
         return;
       }
       if (req.method === 'GET' && action === 'view') {
@@ -58,17 +101,18 @@ function createRewardRoutes(deps) {
         demand(state?.enabled, 'The Reward Shop is closed.', 403);
         const actor = profiles.actor(req, auth, state);
         demand(actor?.role === 'child', 'Unlock a child profile to see its wallet.', 403);
-        reply(200, { ...childView(state, actor.id, new Date()), hideUnaffordable: state.hideUnaffordable });
+        reply(200, { ...childView(state, actor.id, new Date()), hideUnaffordable: state.hideUnaffordable, currencySymbol: currentCurrency() });
         return;
       }
       if (req.method === 'GET' && action === 'admin') {
         const state = readRewardState(dataDir);
         demand(profiles.actor(req, auth, state)?.role === 'parent', 'Unlock Parent Mode to continue.', 403);
-        if (!state) return reply(200, { ...publicState(null) });
+        const currency = currentCurrency();
+        if (!state) return reply(200, publicState(null, currency));
         const children = readList(dataDir, 'beacon_family_members.json').filter((member) => member.role === 'child')
           .map(({ id, name, avatar }) => ({ id, name, avatar, ...childView(state, id, new Date()) }));
         reply(200, {
-          ...publicState(state), parentTimeoutMinutes: state.parentTimeoutMinutes, hideUnaffordable: state.hideUnaffordable,
+          ...publicState(state, currency), parentTimeoutMinutes: state.parentTimeoutMinutes, hideUnaffordable: state.hideUnaffordable,
           notifications: state.notifications, categories: state.categories, catalogue: state.catalogue, requests: state.requests,
           children,
         });
@@ -96,22 +140,43 @@ function createRewardRoutes(deps) {
       }
 
       const notices = [];
-      const value = await transact(dataDir, (state) => {
+      const value = await transact(dataDir, async (state) => {
+        if (action === 'chore-edit') {
+          if (state) requireActor(profiles, req, auth, state, 'parent');
+          const chores = readList(dataDir, 'beacon_chores.json');
+          const previous = chores.find((entry) => entry.id === input.id);
+          const result = editChores(chores, input);
+          if (result.changed && previous && previous.value_cents !== result.chore?.value_cents) {
+            const completions = state?.completions ?? readList(dataDir, 'beacon_completions.json');
+            let captured = false;
+            for (const completion of completions) {
+              if (completion.chore_id !== previous.id || completion.value_at_completion_cents !== undefined
+                || completion.earned_stars !== undefined || completion.earned_cents !== undefined) continue;
+              completion.value_at_completion_cents = previous.value_cents;
+              captured = true;
+            }
+            if (captured && !state) await writeCompletions(completions);
+          }
+          if (result.changed) await writeChores(chores);
+          return { value: { chore: result.chore }, changed: result.changed };
+        }
         if (action === 'chore' && !state) return { value: { managed: false }, changed: false };
         demand(state, 'Reward Shop has not been set up.', 404);
         const now = new Date();
         if (action === 'chore') {
-          const actor = requireActor(profiles, req, auth, state);
           const { choreId, memberId } = input;
           demand(typeof choreId === 'string' && typeof memberId === 'string', 'Choose a valid chore and member.', 400);
+          const guest = input.by === 'guest' ? profiles.guest(req, auth) : null;
+          const actor = guest ?? requireActor(profiles, req, auth, state);
           const chores = readList(dataDir, 'beacon_chores.json');
           const members = readList(dataDir, 'beacon_family_members.json');
           const chore = chores.find((entry) => entry.id === choreId);
-          demand(actor.role === 'parent' || (actor.id === memberId && chore?.assigned_to.includes(actor.id)),
+          demand(actor.role === 'parent' || (guest && (!chore?.assigned_to.length || chore.assigned_to.includes(memberId)))
+            || (actor.id === memberId && chore?.assigned_to.includes(actor.id)),
             'This chore is assigned to a different profile.', 403);
           const result = once(state, actor, action, input, () => {
             const mutation = checkOff(state, { chores, members, settings: readJson(dataDir, SETTINGS, {}),
-              choreId, memberId, undo: input.undo === true, by: input.by === 'guest' ? 'guest' : undefined, now, actorId: actor.id });
+              choreId, memberId, undo: input.undo === true, by: guest ? 'guest' : undefined, now, actorId: actor.id });
             return { managed: true, ...mutation };
           });
           return { ...result, value: { ...result.value, repeat: !result.changed } };
@@ -127,9 +192,10 @@ function createRewardRoutes(deps) {
             const request = action === 'request' ? requestReward(state, { ...input, actor, now })
               : changeRequest(state, { ...input, actor, now });
             if (state.notifications) {
-              if (action === 'request') notices.push(requestEvent(request, 'requested'));
-              if (['approved', 'declined', 'fulfilled'].includes(request.status)) notices.push(requestEvent(request, request.status));
-              const achieved = goalEvent(state, request.childId, before, now);
+              const currency = currentCurrency();
+              if (action === 'request') notices.push(requestEvent(request, 'requested', currency));
+              if (['approved', 'declined', 'fulfilled'].includes(request.status)) notices.push(requestEvent(request, request.status, currency));
+              const achieved = goalEvent(state, request.childId, before, now, currency);
               if (achieved) notices.push(achieved);
             }
             return request;
@@ -148,7 +214,7 @@ function createRewardRoutes(deps) {
               catch { demand(false, 'Enter a valid IANA timezone.', 400); }
               state.timeZone = input.timeZone;
             }
-            return publicState(state);
+            return publicState(state, currentCurrency());
           });
         }
         if (action === 'opening-preview') {
@@ -164,7 +230,7 @@ function createRewardRoutes(deps) {
             const wallet = action === 'opening'
               ? initializeWallet(state, { ...input, actorId: actor.id, now, payouts: readList(dataDir, 'beacon_payouts.json') })
               : adjustWallet(state, { ...input, actorId: actor.id, now, bonus: input.bonus === true });
-            const achieved = goalEvent(state, input.childId, before, now);
+            const achieved = goalEvent(state, input.childId, before, now, currentCurrency());
             if (achieved) notices.push(achieved);
             return wallet;
           });

@@ -33,6 +33,7 @@ interface DashboardViewProps {
   guestCheckedChoreIds?: ReadonlySet<string>;
   todoItems?: TodoItem[];
   onToggleTodo?: (uid: string, currentStatus: string, listId?: string) => void;
+  onReviewReward?: (requestId: string) => void;
   onWeatherClick?: () => void;
   onEventClick?: (event: CalendarEvent) => void;
   members?: FamilyMember[];
@@ -84,6 +85,7 @@ export function DashboardView({
   guestCheckedChoreIds,
   todoItems = [],
   onToggleTodo,
+  onReviewReward,
   onWeatherClick,
   onEventClick,
   members = [],
@@ -192,6 +194,7 @@ export function DashboardView({
     onPlanMeals,
     todoItems,
     onToggleTodo,
+    onReviewReward,
     taskmateUsers,
     filteredChores,
     completedChoreIds,

@@ -5,11 +5,12 @@ import { choreDayKey } from '../api/date-keys';
 import { choreEarnings } from '../api/chore-earnings';
 import { Chore, ChoreCompletion, Streak, MemberEarnings } from '../types/family';
 import { useRewardSession } from '../components/rewards/RewardSession';
+import { dueChoresForMember } from '../../lib/chore-occurrences.cjs';
 
 export function useChores() {
   const resetTime = useSyncExternalStore(subscribeChoreResetTime, getChoreResetTime, getChoreResetTime);
   const timeZone = useSyncExternalStore(subscribeChoreResetTime, getChoreTimeZone, getChoreTimeZone);
-  const rewardRevision = useRewardSession().access.revision;
+  const { access, refresh: refreshRewardAccess } = useRewardSession();
   const store = useMemo(() => new FamilyStore(), []);
   // Initialize with localStorage data immediately
   const [chores, setChores] = useState<Chore[]>(() => store.getChoresSync());
@@ -46,7 +47,7 @@ export function useChores() {
     return () => {
       cancelled = true;
     };
-  }, [refresh, rewardRevision]);
+  }, [refresh, access.revision]);
 
   const addChore = useCallback(
     async (chore: Omit<Chore, 'id'>) => {
@@ -57,17 +58,23 @@ export function useChores() {
   );
 
   const updateChore = useCallback(
-    async (id: string, data: Partial<Omit<Chore, 'id'>>) => {
-      await store.updateChore(id, data);
-      await refresh();
+    async (id: string, data: Partial<Omit<Chore, 'id'>>, expected?: Chore) => {
+      try {
+        await store.updateChore(id, data, expected);
+      } finally {
+        await refresh();
+      }
     },
     [store, refresh]
   );
 
   const removeChore = useCallback(
-    async (id: string) => {
-      await store.removeChore(id);
-      await refresh();
+    async (id: string, expected?: Chore) => {
+      try {
+        await store.removeChore(id, expected);
+      } finally {
+        await refresh();
+      }
     },
     [store, refresh]
   );
@@ -76,18 +83,20 @@ export function useChores() {
     async (choreId: string, memberId: string, by?: 'guest') => {
       await store.completeChore(choreId, memberId, undefined, resetTime, by);
       const updated = await refresh();
+      if (access.managed) void refreshRewardAccess();
       return completionsForChoreDay(updated, choreDayKey(undefined, timeZone, resetTime), resetTime, timeZone);
     },
-    [store, refresh, resetTime, timeZone]
+    [store, refresh, resetTime, timeZone, access.managed, refreshRewardAccess]
   );
 
   const uncompleteChore = useCallback(
-    async (choreId: string, memberId: string) => {
-      await store.uncompleteChore(choreId, memberId, resetTime);
+    async (choreId: string, memberId: string, by?: 'guest') => {
+      await store.uncompleteChore(choreId, memberId, resetTime, by);
       const updated = await refresh();
+      if (access.managed) void refreshRewardAccess();
       return completionsForChoreDay(updated, choreDayKey(undefined, timeZone, resetTime), resetTime, timeZone);
     },
-    [store, refresh, resetTime, timeZone]
+    [store, refresh, resetTime, timeZone, access.managed, refreshRewardAccess]
   );
 
   const isChoreCompletedToday = useCallback(
@@ -114,15 +123,13 @@ export function useChores() {
   );
 
   const getChoresForMember = useCallback(
-    (memberId: string): Chore[] => {
-      return chores.filter((c) => c.assigned_to.includes(memberId));
-    },
-    [chores]
+    (memberId: string): Chore[] => dueChoresForMember(chores, memberId, completions, day, timeZone, resetTime),
+    [chores, completions, day, timeZone, resetTime]
   );
 
   const getMemberProgress = useCallback(
     (memberId: string): { completed: number; total: number } => {
-      const memberChores = chores.filter((c) => c.assigned_to.includes(memberId));
+      const memberChores = getChoresForMember(memberId);
       const completed = memberChores.filter((c) =>
         completionsToday.some(
           (comp) => comp.chore_id === c.id && comp.member_id === memberId
@@ -130,7 +137,7 @@ export function useChores() {
       ).length;
       return { completed, total: memberChores.length };
     },
-    [chores, completionsToday]
+    [getChoresForMember, completionsToday]
   );
 
   const getEarningsForPeriod = useCallback(

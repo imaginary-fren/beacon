@@ -1098,6 +1098,27 @@
   overflow-wrap: anywhere;
 }
 
+.chores-profile-link {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-brand-text, var(--text-primary));
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.chores-parent-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
 .chores-member-rewards {
   display: grid;
   justify-items: end;

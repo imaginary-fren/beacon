@@ -12,6 +12,9 @@ import { RoutineCard } from './RoutineCard';
 import { FocusChores } from './FocusChores';
 import { AdventureChores } from './AdventureChores';
 import { RewardEntry } from '../rewards/RewardEntry';
+import { ProfileUnlock } from '../rewards/ProfileUnlock';
+import { dueChoresForMember } from '../../../lib/chore-occurrences.cjs';
+import { RewardApiError } from '../../api/reward-shop';
 import { useRewardSession } from '../rewards/RewardSession';
 import { pickRoutine, getTimeOfDay } from './period';
 import { HiddenCornerGesture, type HiddenCornerGestureHandle } from '../HiddenCornerGesture';
@@ -26,6 +29,7 @@ interface FocusViewProps {
   adventure?: boolean;
   completionAnimations?: boolean;
   onExit: () => void;
+  onBackToDashboard?: () => void;
   guestActive?: boolean;
   onEnterGuest?: () => void;
   onExitGuest?: () => void;
@@ -45,6 +49,7 @@ export function FocusView({
   adventure = false,
   completionAnimations = true,
   onExit,
+  onBackToDashboard,
   guestActive = false,
   onEnterGuest,
   onExitGuest,
@@ -56,11 +61,17 @@ export function FocusView({
 
   const [now, setNow] = useState(new Date());
   const [choreError, setChoreError] = useState('');
+  const [unlockMission, setUnlockMission] = useState(false);
+  const pendingMission = useRef<{
+    resume: () => void;
+    cancel: () => void;
+  } | null>(null);
   const { access } = useRewardSession();
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+  useEffect(() => () => pendingMission.current?.cancel(), []);
 
   // Periodic data refresh so a wall display picks up edits made elsewhere
   const { refresh: refreshRoutines } = routinesApi;
@@ -93,11 +104,11 @@ export function FocusView({
     }
   }, [guestActive, onExit, access.managed, access.actor?.role]);
 
-  const memberChores = useMemo(
-    () => choresApi.chores.filter((c) => c.assigned_to.includes(memberId)),
-    [choresApi.chores, memberId]
-  );
   const choreDay = choreDayKey(now, choresApi.timeZone, choresApi.resetTime);
+  const memberChores = useMemo(
+    () => dueChoresForMember(choresApi.chores, memberId, choresApi.completions, choreDay, choresApi.timeZone, choresApi.resetTime),
+    [choresApi.chores, choresApi.completions, memberId, choreDay, choresApi.timeZone, choresApi.resetTime],
+  );
   const completedChoreIds = useMemo(() => {
     const completions = completionsForChoreDay(choresApi.completions, choreDay, choresApi.resetTime, choresApi.timeZone);
     return new Set(completions.filter((entry) => entry.member_id === memberId).map((entry) => entry.chore_id));
@@ -129,9 +140,42 @@ export function FocusView({
   );
   const toggleChore = (choreId: string, done: boolean) => (
     done
-      ? choresApi.uncompleteChore(choreId, memberId)
+      ? choresApi.uncompleteChore(choreId, memberId, guestActive ? 'guest' : undefined)
       : choresApi.completeChore(choreId, memberId, guestActive ? 'guest' : undefined)
   );
+
+  function requestMissionUnlock(choreId: string, done: boolean) {
+    return new Promise<Awaited<ReturnType<typeof toggleChore>> | null>((resolve, reject) => {
+      pendingMission.current = {
+        resume: () => { void toggleChore(choreId, done).then(resolve, reject); },
+        cancel: () => resolve(null),
+      };
+      setUnlockMission(true);
+    });
+  }
+
+  function finishMissionUnlock(unlocked: boolean) {
+    const pending = pendingMission.current;
+    pendingMission.current = null;
+    setUnlockMission(false);
+    if (unlocked) pending?.resume();
+    else pending?.cancel();
+  }
+
+  async function toggleAdventureChore(choreId: string, done: boolean) {
+    const needsProfile = access.managed && !guestActive;
+    if (needsProfile && access.actor?.id !== memberId && access.actor?.role !== 'parent') {
+      return requestMissionUnlock(choreId, done);
+    }
+    try {
+      return await toggleChore(choreId, done);
+    } catch (error) {
+      if (needsProfile && error instanceof RewardApiError && error.status === 403) {
+        return requestMissionUnlock(choreId, done);
+      }
+      throw error;
+    }
+  }
 
   return (
     <div className={`focus-view${adventure ? ' focus-view--adventure' : ''}`} style={{ '--focus-accent': member.color } as CSSProperties}>
@@ -159,7 +203,19 @@ export function FocusView({
       </header>
 
       <main className="focus-body">
-        {!guestActive && <RewardEntry members={members} memberId={memberId} animations={completionAnimations} demoEnabled={adventure && settings.rewardShopEnabled} />}
+        {onBackToDashboard && (
+          <button type="button" className="btn btn--secondary focus-back" onClick={onBackToDashboard}>
+            {t('photoFrame.backToDashboard')}
+          </button>
+        )}
+        {!guestActive && <RewardEntry members={members} memberId={memberId} animations={completionAnimations}
+          demoEnabled={adventure && settings.rewardShopEnabled} demoCurrency={settings.currencySymbol} />}
+        {unlockMission && !guestActive && (
+          <div className="reward-settings-gate" role="region" aria-label="Unlock to save your mission">
+            <ProfileUnlock members={[member]} memberId={memberId} role={member.role} fixedProfile
+              onClose={() => finishMissionUnlock(false)} onUnlocked={() => finishMissionUnlock(true)} />
+          </div>
+        )}
         {choreError && <p role="alert" className="reward-error">{choreError}</p>}
         {adventure ? (
           <>
@@ -167,14 +223,18 @@ export function FocusView({
               <AdventureChores
                 memberId={memberId}
                 chores={choresApi.chores}
+                dueChores={memberChores}
                 completions={choresApi.completions}
                 completedIds={completedChoreIds}
                 loaded={choresApi.loaded}
                 now={now}
                 currencySymbol={settings.currencySymbol}
                 payoutSchedule={settings.payoutSchedule}
+                wallet={access.wallets?.find((entry) => entry.memberId === memberId)}
+                managedWallet={access.managed && member.role === 'child' && !guestActive}
+                streak={choresApi.streaks.find((entry) => entry.member_id === memberId)}
                 completionAnimations={completionAnimations}
-                onToggle={toggleChore}
+                onToggle={toggleAdventureChore}
               />
             ) : <div className="focus-empty">{t('app.choresDisabled')}</div>}
             {routineCard}
@@ -213,7 +273,8 @@ export function FocusView({
         memberName={member.name}
         corner={kioskHotCorner(settings.sidebarPosition || 'left')}
         members={members}
-        guestPin={settings.guestPin}
+        guestPin={access.managed ? '' : settings.guestPin}
+        serverGuestConfigured={access.guestConfigured}
         guestActive={guestActive}
         onEnterGuest={onEnterGuest}
         onExitGuest={onExitGuest}

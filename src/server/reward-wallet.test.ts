@@ -79,12 +79,30 @@ describe('authoritative star wallet', () => {
     await complete({ now: new Date('2026-05-10T18:00:00Z') });
     for (const choreId of ['weekly', 'once']) {
       await complete({ choreId });
-      await complete({ choreId, now: new Date('2026-05-12T02:00:00Z') });
+      await expect(complete({ choreId, now: new Date('2026-05-12T02:00:00Z') })).rejects.toThrow('already been completed for its schedule');
     }
     expect(balance().available).toBe(11);
   });
 
-  it('keeps historical monetary data unclassified and opens the wallet only once', async () => {
+  it('allows a weekly quota to reopen next week and restores the streak after the last check-off is undone', async () => {
+    await setup();
+    await open();
+    const weekly = [{ ...chart[1], max_completions: 2 }];
+    const first = new Date('2026-05-11T02:00:00Z');
+    const second = new Date('2026-05-12T02:00:00Z');
+    const third = new Date('2026-05-13T02:00:00Z');
+    await complete({ chores: weekly, choreId: 'weekly', now: first });
+    await complete({ chores: weekly, choreId: 'weekly', now: second });
+    await expect(complete({ chores: weekly, choreId: 'weekly', now: third })).rejects.toThrow('schedule');
+    expect(store.readRewardState(dir).streaks[0]).toMatchObject({ current: 2, longest: 2 });
+    await complete({ chores: weekly, choreId: 'weekly', now: second, undo: true });
+    expect(store.readRewardState(dir).streaks[0]).toMatchObject({ current: 1, longest: 1 });
+    await complete({ chores: weekly, choreId: 'weekly', now: third });
+    await complete({ chores: weekly, choreId: 'weekly', now: new Date('2026-05-17T02:00:00Z') });
+    expect(balance().available).toBe(9);
+  });
+
+  it('keeps unmarked historical check-offs unclassified and opens the wallet only once', async () => {
     writeFileSync(path.join(dir, 'beacon_completions.json'), JSON.stringify([
       { member_id: 'a', chore_id: 'daily', completed_at: '2026-05-09T02:00:00Z' },
     ]));
@@ -93,8 +111,20 @@ describe('authoritative star wallet', () => {
     await open();
     await expect(open()).rejects.toThrow('already set up');
     await complete({ settings: { currencySymbol: '$' } });
-    expect(balance().available).toBe(0);
+    expect(balance().available).toBe(2);
     expect(store.readList(dir, 'beacon_completions.json')).toHaveLength(1);
+  });
+
+  it('imports verified fractional credits and reverses the recorded value after a currency change', async () => {
+    await setup();
+    await complete({ chores: [{ ...chart[0], value_cents: 175 }], settings: { currencySymbol: '£' } });
+    await open('a', 'import');
+    expect(balance().available).toBe(1.75);
+
+    await complete({ undo: true });
+    expect(balance().available).toBe(0);
+    await complete({ chores: [{ ...chart[0], value_cents: 900 }] });
+    expect(balance()).toMatchObject({ available: 1.75, earned: 0 });
   });
 
   it('serializes concurrent commits from independent processes', async () => {

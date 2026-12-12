@@ -52,6 +52,7 @@ async function fixture() {
   await cp(join(root, 'lib'), join(home, 'lib'), { recursive: true });
   const members = [
     { id: 'parent', name: 'Parent', role: 'parent', pin: '1346' },
+    { id: 'other-parent', name: 'Other parent', role: 'parent', pin: '7318' },
     { id: 'alex', name: 'Alex', role: 'child', pin: '8961' },
     { id: 'jules', name: 'Jules', role: 'child', pin: '5723' },
   ];
@@ -91,6 +92,61 @@ const keyed = (input: object) => ({ key: randomUUID(), ...input });
 afterEach(async () => { await stop(); if (home) await rm(home, { recursive: true, force: true }); });
 
 describe('Reward Shop HTTP permissions and persistence', () => {
+  it('authorises guest check-offs without granting family profile permissions', async () => {
+    const { url } = await fixture();
+    const parentDevice = await pair(url);
+    const parent = await unlock(url, parentDevice, 'parent', '1346');
+    const parentPost = (action: string, payload: object) => call(url, shop + action, keyed(payload), parentDevice, parent);
+    expect((await parentPost('configure', { enabled: true })).ok).toBe(true);
+    expect((await parentPost('opening', { childId: 'alex', mode: 'zero' })).ok).toBe(true);
+    expect((await call(url, '/beacon-data/beacon-settings',
+      { currencySymbol: '⭐', guestPin: '2784', guestTimeoutHours: 4 }, parentDevice, parent, 'PUT')).ok).toBe(true);
+    expect((await call(url, '/beacon-data/beacon-settings',
+      { currencySymbol: '⭐', guestTimeoutHours: 2, profileIdleReturnMinutes: 6 }, parentDevice, parent, 'PUT')).ok).toBe(true);
+    expect((await parentPost('chore-edit', { operation: 'create', id: 'open', changes: {
+      name: 'Tidy the table', frequency: 'daily', assigned_to: [], value_cents: 200,
+    } })).ok).toBe(true);
+
+    const device = await pair(url);
+    const check = (choreId: string, memberId: string, undo = false, cookie?: string) =>
+      call(url, shop + 'chore', keyed({ choreId, memberId, by: 'guest', undo }), device, cookie);
+    expect((await check('books', 'alex')).status).toBe(403);
+    const unlocked = await call(url, '/beacon-auth/verify-pin', { pin: '2784', allowGuest: true }, device);
+    expect(await unlocked.json()).toMatchObject({ ok: true, guest: true });
+    const guest = unlocked.headers.getSetCookie().find((value) => value.startsWith('beacon_profile='))!.split(';')[0];
+    expect(await (await call(url, shop + 'access', undefined, device, guest)).json()).toMatchObject({
+      actor: null, guestConfigured: true, guest: { id: 'guest' },
+    });
+    expect((await call(url, shop + 'admin', undefined, device, guest)).status).toBe(403);
+    expect((await call(url, shop + 'view', undefined, device, guest)).status).toBe(403);
+    expect((await check('books', 'jules', false, guest)).status).toBe(403);
+    expect(await (await check('books', 'alex', false, guest)).json()).toMatchObject({ completion: { member_id: 'alex', by: 'guest' } });
+    expect(await (await check('open', '', false, guest)).json()).toMatchObject({ completion: { member_id: '', by: 'guest' } });
+    expect((await check('open', '', true, guest)).ok).toBe(true);
+    const access = await (await call(url, shop + 'access', undefined, parentDevice, parent)).json();
+    expect(access.wallets).toContainEqual({ memberId: 'alex', available: 2, initialized: true });
+    expect((await parentPost('chore', { choreId: 'bed', memberId: 'jules' })).ok).toBe(true);
+    expect((await check('bed', 'jules', true, guest)).status).toBe(403);
+  });
+
+  it('merges edits to different chores and rejects stale edits to the same chore', async () => {
+    const { url } = await fixture();
+    const token = await pair(url);
+    const parent = await unlock(url, token, 'parent', '1346');
+    const otherToken = await pair(url);
+    const otherParent = await unlock(url, otherToken, 'other-parent', '7318');
+    const read = async () => (await call(url, '/beacon-data/beacon_chores', undefined, token)).json();
+    const [books, bed] = await read();
+    const edit = (expected: { id: string }, name: string, device = token, profile = parent) =>
+      call(url, shop + 'chore-edit', { operation: 'update', id: expected.id, expected, changes: { name } }, device, profile);
+    expect((await call(url, shop + 'configure', keyed({ enabled: true }), token, parent)).ok).toBe(true);
+    const responses = await Promise.all([edit(books, 'Shelve books'), edit(bed, 'Straighten the bed', otherToken, otherParent)]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect((await read()).map(({ name }: { name: string }) => name)).toEqual(['Shelve books', 'Straighten the bed']);
+    expect((await edit(books, 'Older draft', otherToken, otherParent)).status).toBe(409);
+    expect((await read())[0].name).toBe('Shelve books');
+  });
+
   it('separates device pairing from profile permissions and preserves managed data across restart', async () => {
     const { url, data } = await fixture();
     expect(await (await call(url, '/?display=alex&adventure=1')).text()).toContain('<title>Beacon</title>');
@@ -179,5 +235,90 @@ describe('Reward Shop HTTP permissions and persistence', () => {
     expect((await call(url, shop + 'view', undefined, nextDevice, nextAlex)).status).toBe(403);
     expect((await request('configure', keyed({ enabled: true }))).status).toBe(200);
     expect((await (await call(url, shop + 'view', undefined, nextDevice, nextAlex)).json()).wallet.available).toBe(10);
+  });
+
+  it('gives all parents one approval task per pending request and clears it after resolution', async () => {
+    const { url } = await fixture();
+    const token = await pair(url);
+    const parent = await unlock(url, token, 'parent', '1346');
+    const familyDevice = await pair(url);
+    const otherParent = await unlock(url, familyDevice, 'other-parent', '7318');
+    const kidDevice = await pair(url);
+    const childProfile = await unlock(url, kidDevice, 'alex', '8961');
+    const parentPost = (action: string, body: object) => call(url, shop + action, keyed(body), token, parent);
+    const parentAccess = async (device = token, cookie = parent) =>
+      (await call(url, shop + 'access', undefined, device, cookie)).json();
+
+    await parentPost('configure', { enabled: true });
+    await parentPost('opening', { childId: 'alex', mode: 'custom', amount: 20 });
+    const offer = await (await parentPost('catalogue', { name: 'Pizza night', category: 'Treats', cost: 8, eligibleIds: [] })).json();
+    const confirm = keyed({ rewardId: offer.id });
+    const pending = await (await call(url, shop + 'request', confirm, kidDevice, childProfile)).json();
+    expect((await call(url, shop + 'request', confirm, kidDevice, childProfile)).ok).toBe(true);
+
+    const approvalTasks = {
+      assignedParentIds: ['parent', 'other-parent'],
+      requests: [{ id: pending.id, childId: 'alex', rewardName: 'Pizza night', price: 8 }],
+    };
+    expect(await parentAccess()).toMatchObject({ pendingCount: 1, approvalTasks });
+    expect(await parentAccess(familyDevice, otherParent)).toMatchObject({ pendingCount: 1, approvalTasks });
+    expect(await parentAccess(kidDevice, childProfile)).not.toHaveProperty('approvalTasks');
+    expect(await (await call(url, shop + 'access', undefined, token)).json()).not.toHaveProperty('approvalTasks');
+
+    expect((await call(url, shop + 'transition', keyed({ id: pending.id, status: 'cancelled' }), kidDevice, childProfile)).ok).toBe(true);
+    expect(await parentAccess()).not.toHaveProperty('approvalTasks');
+    const next = await (await call(url, shop + 'request', keyed({ rewardId: offer.id }), kidDevice, childProfile)).json();
+    expect((await parentPost('transition', { id: next.id, status: 'approved' })).ok).toBe(true);
+    expect(await parentAccess(familyDevice, otherParent)).not.toHaveProperty('approvalTasks');
+
+    const automatic = await (await parentPost('catalogue', {
+      name: 'Sticker', category: 'Toys', cost: 1, eligibleIds: [], requiresApproval: false,
+    })).json();
+    const approved = await (await call(url, shop + 'request', keyed({ rewardId: automatic.id }), kidDevice, childProfile)).json();
+    expect(approved.status).toBe('approved');
+    expect(await parentAccess()).not.toHaveProperty('approvalTasks');
+  });
+
+  it('uses the configured currency for shared wallet balances and preserves fractional prices through a settings change', async () => {
+    const { url } = await fixture();
+    const parentToken = await pair(url);
+    const parent = await unlock(url, parentToken, 'parent', '1346');
+    const childToken = await pair(url);
+    const alex = await unlock(url, childToken, 'alex', '8961');
+    const parentPost = (action: string, body: object) => call(url, shop + action, keyed(body), parentToken, parent);
+    const childPost = (action: string, body: object) => call(url, shop + action, keyed(body), childToken, alex);
+    const view = async () => (await call(url, shop + 'view', undefined, childToken, alex)).json();
+    const setCurrency = (currencySymbol: string) => call(url, '/beacon-data/beacon-settings',
+      { currencySymbol, choresResetTime: '00:00' }, parentToken, parent, 'PUT');
+
+    expect((await call(url, '/beacon-data/beacon_chores',
+      [{ id: 'books', name: 'Put books away', assigned_to: ['alex'], value_cents: 175, frequency: 'daily' }],
+      parentToken, parent, 'PUT')).ok).toBe(true);
+    expect((await parentPost('configure', { enabled: true })).ok).toBe(true);
+    expect((await parentPost('opening', { childId: 'alex', mode: 'custom', amount: 2 })).ok).toBe(true);
+    expect((await setCurrency('$')).ok).toBe(true);
+    expect(await view()).toMatchObject({ currencySymbol: '$', wallet: { available: 2 } });
+    expect((await childPost('chore', { choreId: 'books', memberId: 'alex' })).ok).toBe(true);
+    const visible = await (await call(url, '/beacon-data/beacon_completions', undefined, childToken, alex)).json();
+    expect(visible[0]).not.toHaveProperty('earned_cents');
+
+    const reward = { name: 'Movie night', category: 'Activities', eligibleIds: [] };
+    expect((await parentPost('catalogue', { ...reward, cost: 1.123 })).status).toBe(400);
+    const offer = await (await parentPost('catalogue', { ...reward, cost: 1.35 })).json();
+    const request = await (await childPost('request', { rewardId: offer.id })).json();
+    expect(request).toMatchObject({ price: 1.35, status: 'pending' });
+    expect(await view()).toMatchObject({ currencySymbol: '$', wallet: { available: 2.4, reserved: 1.35 } });
+
+    expect((await setCurrency('€')).ok).toBe(true);
+    const access = await (await call(url, shop + 'access', undefined, parentToken, parent)).json();
+    expect(access).toMatchObject({ currencySymbol: '€', approvalTasks: { requests: [{ id: request.id, price: 1.35 }] } });
+    expect(await view()).toMatchObject({ currencySymbol: '€', wallet: { available: 2.4, reserved: 1.35 } });
+    expect((await parentPost('transition', { id: request.id, status: 'approved' })).ok).toBe(true);
+    expect((await parentPost('transition', { id: request.id, status: 'refunded' })).ok).toBe(true);
+    expect(await view()).toMatchObject({ wallet: { available: 3.75, reserved: 0, spent: 1.35, refunded: 1.35 } });
+
+    expect((await setCurrency('⭐')).ok).toBe(true);
+    expect((await childPost('chore', { choreId: 'books', memberId: 'alex', undo: true })).ok).toBe(true);
+    expect(await view()).toMatchObject({ currencySymbol: '⭐', wallet: { available: 2, reserved: 0 } });
   });
 });

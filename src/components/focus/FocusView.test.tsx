@@ -232,6 +232,18 @@ describe('Adventure Mode', () => {
     expect(balance).toHaveTextContent('$1.00');
   });
 
+  it('keeps a completed one-time chore available for undo today and removes it after reset', async () => {
+    vi.setSystemTime(localTime(7, 3, 59, 59));
+    publishChoreResetTime('04:00');
+    seedChores([localCompletion('bed', 'kid-1', localTime(6, 23, 30))], [{ ...chores[0], frequency: 'once' }]);
+    render(<Display adventure />);
+    const mission = await screen.findByRole('button', { name: 'Make the bed' });
+    expect(mission).toHaveAttribute('aria-pressed', 'true');
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(screen.queryByRole('button', { name: 'Make the bed' })).not.toBeInTheDocument();
+    expect(screen.getByText('0 of 0 complete')).toBeInTheDocument();
+  });
+
   it('waits for the add-on write before refreshing and blocks overlapping mission taps', async () => {
     seedChores();
     vi.stubGlobal('__BEACON_CONFIG__', {});

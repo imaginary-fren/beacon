@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { rewardApi, rewardOperation, newRewardKey } from '../../api/reward-shop';
-import type { FamilyMember } from '../../types/family';
+import { STAR_CURRENCY, type FamilyMember } from '../../types/family';
 import type { RewardShopView } from '../../types/rewards';
 import { RewardShop } from './RewardShop';
 import { useRewardSession } from './RewardSession';
@@ -62,7 +62,8 @@ export function RewardShopPanel({ members, memberId, animations, onClose }: {
     );
   }
 
-  return <RewardShop key={member.id} member={member} view={loaded.view} hideUnaffordable={loaded.view.hideUnaffordable} animations={animations}
+  return <RewardShop key={member.id} member={member} view={loaded.view} currencySymbol={loaded.view.currencySymbol ?? access.currencySymbol ?? STAR_CURRENCY}
+    hideUnaffordable={loaded.view.hideUnaffordable} animations={animations}
     onClose={onClose} onSwitch={() => setSelecting(true)}
     onRequest={(rewardId) => act('request', { rewardId })}
     onCancel={(id) => act('transition', { id, status: 'cancelled' })}

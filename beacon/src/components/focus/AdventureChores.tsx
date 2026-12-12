@@ -5,10 +5,14 @@ import { hapticMedium, hapticSuccess } from '../../hooks/useHaptics';
 import { useTranslation } from '../../i18n';
 import { ROUTINE_PERIODS, STAR_CURRENCY, formatChoreValue, groupChoresByPeriod, type Chore, type ChoreCompletion } from '../../types/family';
 import { getTimeOfDay } from './period';
+import { StreakBadge } from '../StreakBadge';
+import { formatRewardAmount } from '../../utils/reward-amount';
+import type { Streak } from '../../types/family';
 
 interface AdventureChoresProps {
   memberId: string;
   chores: Chore[];
+  dueChores: Chore[];
   completions: ChoreCompletion[];
   completedIds: ReadonlySet<string>;
   loaded: boolean;
@@ -16,7 +20,10 @@ interface AdventureChoresProps {
   currencySymbol: string;
   payoutSchedule: 'weekly' | 'monthly';
   completionAnimations: boolean;
-  onToggle: (choreId: string, done: boolean) => Promise<ChoreCompletion[]>;
+  wallet?: { available: number; initialized: boolean };
+  managedWallet: boolean;
+  streak?: Streak;
+  onToggle: (choreId: string, done: boolean) => Promise<ChoreCompletion[] | null>;
 }
 
 const ROUTINE_ICONS = { morning: Sunrise, afternoon: Sun, evening: Moon };
@@ -24,6 +31,7 @@ const ROUTINE_ICONS = { morning: Sunrise, afternoon: Sun, evening: Moon };
 export function AdventureChores({
   memberId,
   chores,
+  dueChores,
   completions,
   completedIds,
   loaded,
@@ -31,13 +39,16 @@ export function AdventureChores({
   currencySymbol,
   payoutSchedule,
   completionAnimations,
+  wallet,
+  managedWallet,
+  streak,
   onToggle,
 }: AdventureChoresProps) {
   const { t } = useTranslation();
   const headingId = useId();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [animatedId, setAnimatedId] = useState<string | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const saving = useRef(false);
 
   const currentPeriod = getTimeOfDay(now);
@@ -47,7 +58,7 @@ export function AdventureChores({
     () => choreEarnings(chores, completions, start, end).find((entry) => entry.member_id === memberId)?.total_cents ?? 0,
     [chores, completions, start, end, memberId],
   );
-  const missions = chores.filter((chore) => chore.assigned_to.includes(memberId));
+  const missions = dueChores;
   const grouped = groupChoresByPeriod(missions);
   const doneCount = missions.filter((chore) => completedIds.has(chore.id)).length;
   const allDone = missions.length > 0 && doneCount === missions.length;
@@ -59,19 +70,20 @@ export function AdventureChores({
     saving.current = true;
     setPendingId(choreId);
     setAnimatedId(null);
-    setSaveFailed(false);
+    setSaveError('');
     try {
       const updated = await onToggle(choreId, done);
+      if (!updated) return;
       const isDone = updated.some((entry) => entry.chore_id === choreId && entry.member_id === memberId);
       if (isDone === done) {
-        setSaveFailed(true);
+        setSaveError(t('adventure.saveFailed'));
       } else if (isDone) {
         if (completionAnimations) setAnimatedId(choreId);
         if (doneCount + 1 === missions.length) hapticSuccess();
         else hapticMedium();
       }
-    } catch {
-      setSaveFailed(true);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : t('adventure.saveFailed'));
     } finally {
       saving.current = false;
       setPendingId(null);
@@ -83,6 +95,7 @@ export function AdventureChores({
       <div className="adventure-summary">
         <div className="adventure-progress">
           <h1 id={headingId}>{t('adventure.title')}</h1>
+          {streak && <StreakBadge streak={streak} size="sm" />}
           <div className="adventure-progress-label">
             <label htmlFor={`${headingId}-progress`}>{t('adventure.dailyProgress')}</label>
             <span aria-live="polite">
@@ -94,14 +107,25 @@ export function AdventureChores({
         <div className="adventure-balance">
           <Star className="adventure-balance-icon" aria-hidden="true" />
           <div>
-            <div className="adventure-balance-label">{t(stars ? 'adventure.starsEarned' : 'adventure.rewardsEarned')}</div>
-            <strong>{loaded ? balance : '…'}</strong>
-            <span>{t(monthly ? 'leaderboard.thisMonth' : 'leaderboard.thisWeek')}</span>
+            {managedWallet ? (
+              <>
+                <div className="adventure-balance-label">Available balance</div>
+                <strong aria-live="polite">{wallet?.initialized ? formatRewardAmount(wallet.available, currencySymbol) : '—'}</strong>
+                {!wallet && <span>Unlock your profile to see your balance</span>}
+                {wallet && !wallet.initialized && <span>Ask a parent to set up your wallet</span>}
+              </>
+            ) : (
+              <>
+                <div className="adventure-balance-label">{t(stars ? 'adventure.starsEarned' : 'adventure.rewardsEarned')}</div>
+                <strong>{loaded ? balance : '…'}</strong>
+                <span>{t(monthly ? 'leaderboard.thisMonth' : 'leaderboard.thisWeek')}</span>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {saveFailed && <p className="adventure-notice adventure-notice--error" role="alert">{t('adventure.saveFailed')}</p>}
+      {saveError && <p className="adventure-notice adventure-notice--error" role="alert">{saveError}</p>}
       <div role="status">
         {!loaded && <p className="adventure-empty">{t('adventure.loading')}</p>}
         {loaded && allDone && <p className="adventure-notice">{t('adventure.allDone')}</p>}

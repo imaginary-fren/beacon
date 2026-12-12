@@ -8,6 +8,7 @@ import { useFamily } from './hooks/useFamily';
 import { useWeather } from './hooks/useWeather';
 import { useChores } from './hooks/useChores';
 import { useChorePrivileges } from './hooks/useChorePrivileges';
+import { useProfileIdleTimeout } from './hooks/useProfileIdleTimeout';
 import { Clock } from './components/Clock';
 import { WeekCalendar } from './components/WeekCalendar';
 import { MonthCalendar } from './components/MonthCalendar';
@@ -68,6 +69,7 @@ import { useDevicePairing } from './hooks/useDevicePairing';
 import { isAddOn } from './utils/ha-env';
 import { RewardSessionProvider, useRewardSession } from './components/rewards/RewardSession';
 import { ProfileUnlock } from './components/rewards/ProfileUnlock';
+import { RewardApprovalTasks } from './components/rewards/RewardApprovalTasks';
 
 function bootLocale(): string {
   try {
@@ -141,15 +143,28 @@ function BeaconApp() {
     exportSettings,
     importSettings,
     clearLocalStorage,
+    refresh: refreshSettings,
   } = useSettings();
   const fontStatus = useAppliedFonts(settings.headingFont, settings.bodyFont);
-  const guest = useGuestMode(settings.guestTimeoutHours, settings.guestPin);
-  const { access: rewardAccess, lock: lockRewardProfile } = useRewardSession();
+  const localGuest = useGuestMode(settings.guestTimeoutHours, settings.guestPin);
+  const { access: rewardAccess, supported: rewardProfilesSupported, parentModeId, lock: lockRewardProfile, refresh: refreshRewardProfile } = useRewardSession();
+  const serverGuestActive = Boolean(rewardAccess.guest);
+  const parentSettingsUnlocked = rewardAccess.actor?.role === 'parent';
+  const guest = rewardAccess.managed ? {
+    active: serverGuestActive,
+    canSee: (feature: string) => guestCanSee(serverGuestActive, feature),
+    enter: () => void refreshRewardProfile(),
+    exit: () => void lockRewardProfile().catch(() => {}),
+  } : localGuest;
   const [choreError, setChoreError] = useState('');
 
   useEffect(() => {
-    if (guest.active && rewardAccess.actor) void lockRewardProfile().catch(() => {});
-  }, [guest.active, rewardAccess.actor, lockRewardProfile]);
+    if (parentSettingsUnlocked) void refreshSettings();
+  }, [parentSettingsUnlocked, refreshSettings]);
+
+  useEffect(() => {
+    if (!rewardAccess.managed && localGuest.active && rewardAccess.actor) void lockRewardProfile().catch(() => {});
+  }, [localGuest.active, rewardAccess.managed, rewardAccess.actor, lockRewardProfile]);
 
   useEffect(() => {
     attachDirectHaClient(client());
@@ -315,9 +330,12 @@ function BeaconApp() {
   const [activeView, setActiveView] = useState<SidebarView>(() =>
     demoInitialView((settings.defaultView as SidebarView) || 'dashboard')
   );
+  const [rewardRequestToReview, setRewardRequestToReview] = useState<string>();
+  const [openParentMode, setOpenParentMode] = useState(false);
 
   // Kid Display (focus) mode — URL param wins, then device-local storage
   const [focusDisplay, setFocusDisplay] = useState(getFocusDisplay);
+  const [temporaryAdventure, setTemporaryAdventure] = useState(false);
   const focusMemberId = focusDisplay?.memberId ?? null;
   const focusMember = focusMemberId ? members.find((m) => m.id === focusMemberId) : undefined;
 
@@ -340,11 +358,13 @@ function BeaconApp() {
   const handleExitFocus = useCallback(() => {
     clearFocusMode();
     setFocusDisplay(null);
+    setTemporaryAdventure(false);
   }, []);
 
   const handleEnterFocusMode = useCallback((display: FocusDisplay) => {
     setDeviceFocusDisplay(display);
     setFocusDisplay(display);
+    setTemporaryAdventure(false);
   }, []);
 
   // Visible week shown by the calendar. Dashboard day changes do not move
@@ -654,10 +674,58 @@ function BeaconApp() {
       }
       // All other views: close any open panel and switch view
       setShowLeaderboard(false);
+      setRewardRequestToReview(undefined);
+      setOpenParentMode(false);
       setActiveView(view);
     },
     [guest.active],
   );
+
+  const returnToDashboard = useCallback(() => {
+    setFocusDisplay(null);
+    setTemporaryAdventure(false);
+    setShowModal(false);
+    setShowImport(false);
+    handleChangeView('dashboard');
+  }, [handleChangeView]);
+
+  const endProfileMode = useCallback(() => {
+    returnToDashboard();
+    if (rewardProfilesSupported) void lockRewardProfile().catch(() => {});
+  }, [returnToDashboard, rewardProfilesSupported, lockRewardProfile]);
+
+  const parentActor = rewardAccess.actor?.role === 'parent' ? rewardAccess.actor : null;
+  const adventureActive = Boolean(focusDisplay?.adventure && focusMember);
+  const idleMode = adventureActive ? `adventure:${focusMemberId}` : parentModeId ? `parent:${parentModeId}` : null;
+  useProfileIdleTimeout(
+    settingsLoaded && settings.profileIdleReturnEnabled && !guest.active ? idleMode : null,
+    settings.profileIdleReturnMinutes,
+    endProfileMode,
+  );
+
+  const hadParentMode = useRef(false);
+  useEffect(() => {
+    const leftParentMode = hadParentMode.current && !parentModeId;
+    hadParentMode.current = Boolean(parentModeId);
+    if (!focusDisplay && leftParentMode && !rewardAccess.actor && !guest.active) returnToDashboard();
+  }, [parentModeId, focusDisplay, rewardAccess.actor, guest.active, returnToDashboard]);
+
+  const handleOpenAdventure = (memberId: string) => {
+    if (parentActor || parentModeId) void lockRewardProfile().catch(() => {});
+    setTemporaryAdventure(true);
+    setFocusDisplay({ memberId, adventure: true, completionAnimations: settings.adventureShortcutAnimations });
+  };
+
+  const handleOpenParentMode = () => {
+    handleChangeView('settings');
+    setOpenParentMode(true);
+  };
+
+  const handleReviewReward = (requestId: string) => {
+    if (!guest.canSee('settings') || rewardAccess.actor?.role !== 'parent') return;
+    handleChangeView('settings');
+    setRewardRequestToReview(requestId);
+  };
 
   useEffect(() => {
     const ha = client();
@@ -714,11 +782,11 @@ function BeaconApp() {
       const plan = planChecklistToggle({ ...checklistScope, choreId });
       setChoreError('');
       const change = plan.action === 'uncomplete'
-        ? uncompleteChore(choreId, plan.memberId)
+        ? uncompleteChore(choreId, plan.memberId, guest.active ? 'guest' : undefined)
         : completeChore(choreId, plan.memberId, plan.by);
       void change.catch((error) => setChoreError(error instanceof Error ? error.message : 'Could not save that chore.'));
     },
-    [checklistScope, completeChore, uncompleteChore],
+    [checklistScope, completeChore, uncompleteChore, guest.active],
   );
 
   useEffect(() => {
@@ -773,7 +841,7 @@ function BeaconApp() {
   const sidebarPos = settings.sidebarPosition || 'left';
   const showNav = kioskNavVisible(settings.kioskMode, settings.kioskRevealGesture, kioskNavRevealed);
   const offerKioskGesture = shouldOfferKioskGesture(settings.kioskMode, settings.kioskRevealGesture);
-  const offerGuestGesture = guestPinConfigured(settings.guestPin) || guest.active;
+  const offerGuestGesture = rewardAccess.guestConfigured || guestPinConfigured(settings.guestPin) || guest.active;
   const nightMode = (
     <NightMode
       active={nightActive}
@@ -828,7 +896,8 @@ function BeaconApp() {
           adventure={focusDisplay.adventure}
           completionAnimations={focusDisplay.completionAnimations}
           settings={settings}
-          onExit={handleExitFocus}
+          onExit={temporaryAdventure ? endProfileMode : handleExitFocus}
+          onBackToDashboard={temporaryAdventure && !guest.active ? endProfileMode : undefined}
           guestActive={guest.active}
           onEnterGuest={guest.enter}
           onExitGuest={guest.exit}
@@ -874,7 +943,8 @@ function BeaconApp() {
           purpose={offerKioskGesture ? 'kiosk' : 'guest'}
           corner={kioskHotCorner(sidebarPos)}
           members={members}
-          guestPin={settings.guestPin}
+          guestPin={rewardAccess.managed ? '' : settings.guestPin}
+          serverGuestConfigured={rewardAccess.guestConfigured}
           guestActive={guest.active}
           onEnterGuest={guest.enter}
           onExitGuest={guest.exit}
@@ -907,6 +977,7 @@ function BeaconApp() {
               guestCheckedChoreIds={guestCheckedChoreIds}
               todoItems={dashboardTasks.items}
               onToggleTodo={dashboardTasks.toggleItem}
+              onReviewReward={handleReviewReward}
               onWeatherClick={() => setActiveView('weather')}
               onEventClick={guest.canSee('editEvents') ? handleEventClick : undefined}
               members={members}
@@ -948,7 +1019,7 @@ function BeaconApp() {
           </>
         ) : activeView === 'chores' ? (
           settings.choresEnabled ? (
-            <ChoresView guestActive={guest.active} />
+            <ChoresView guestActive={guest.active} onOpenAdventure={handleOpenAdventure} onOpenParentMode={handleOpenParentMode} />
           ) : (
             <div className="chores-empty" style={{ padding: 48 }}>
               {t('app.choresDisabled')}
@@ -967,8 +1038,10 @@ function BeaconApp() {
             onSelectPlayer={music.selectPlayer}
           />
         ) : activeView === 'settings' ? (
-          rewardAccess.managed && rewardAccess.actor?.role !== 'parent' ? (
-            <div className="reward-settings-gate"><ProfileUnlock members={members} role="parent" /></div>
+          (rewardAccess.managed || openParentMode) && rewardAccess.actor?.role !== 'parent' ? (
+            <div className="reward-settings-gate">
+              <ProfileUnlock members={members} role="parent" onClose={openParentMode ? endProfileMode : undefined} />
+            </div>
           ) : <SettingsView
             settings={settings}
             onUpdateSettings={updateSettings}
@@ -985,6 +1058,8 @@ function BeaconApp() {
             haUrl={getConfig().ha_url}
             calendars={calendars}
             onEnterFocusMode={handleEnterFocusMode}
+            rewardRequestToReview={rewardRequestToReview}
+            openParentMode={openParentMode}
           />
         ) : activeView === 'meals' ? (
           <MealsView
@@ -1000,7 +1075,9 @@ function BeaconApp() {
             connected={connected}
           />
         ) : activeView === 'tasks' ? (
-          <GroceryView mode="tasks" groceryListIds={settings.groceryListIds} />
+          <GroceryView mode="tasks" groceryListIds={settings.groceryListIds}
+            rewardApprovals={!guest.active && <RewardApprovalTasks members={members} onReview={handleReviewReward} allowUnlock />}
+          />
         ) : activeView === 'timer' ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 24 }}>
             <Timer />

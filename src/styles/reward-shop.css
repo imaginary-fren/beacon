@@ -46,7 +46,8 @@
   border-radius: 16px;
   background: color-mix(in srgb, var(--color-paper) 13%, transparent);
 }
-.reward-wallet svg { color: var(--shop-gold); fill: currentColor; }
+.reward-wallet svg { color: var(--shop-gold); }
+.reward-wallet .lucide-star { fill: currentColor; }
 .reward-wallet strong { display: block; font-size: 1.8rem; line-height: 1.1; }
 .reward-wallet span { display: block; font-size: .78rem; }
 .reward-shop-body { padding-block: 20px 36px; }
@@ -135,7 +136,6 @@
 .reward-card button { width: 100%; }
 .reward-category, .reward-price, .reward-notice { display: flex; align-items: center; gap: 6px; }
 .reward-price { color: var(--color-brand-text, var(--text-secondary)); font-weight: 700; }
-.reward-price svg { fill: currentColor; flex: none; }
 .reward-notice, .reward-error, .reward-empty, .reward-history-row {
   padding: 12px 16px;
   border-radius: 14px;
@@ -159,6 +159,8 @@
 .reward-dialog dl > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 6px; }
 .reward-dialog dd { margin: 0; font-weight: 700; }
 .reward-dialog-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; }
+.chores-parent-unlock { width: min(400px, 100% - 32px); margin: auto; padding: 0; }
+.chores-parent-unlock .reward-unlock { border: 0; }
 @media (min-width: 730px) { .reward-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 970px) { .reward-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 730px) and (max-height: 740px) {
@@ -211,7 +213,10 @@
 .reward-settings-gate { width: min(100% - 32px, 420px); margin: 32px auto; }
 .reward-admin { margin-bottom: 16px; padding: 14px; border: 1px solid var(--border, var(--grid-lines)); border-radius: 16px; }
 .reward-admin h2, .reward-admin-row p { margin: 0 0 4px; }
-.reward-admin button, .reward-settings-gate button {
+.reward-approval-profile { display: flex; align-items: center; gap: 12px; }
+.reward-approval-profile > span { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; }
+.reward-approval-profile img { width: 100%; height: 100%; object-fit: cover; }
+.reward-admin button, .reward-settings-gate button, .chores-parent-unlock button {
   min-width: 48px;
   min-height: 48px;
   padding: 8px 12px;
@@ -227,6 +232,27 @@
 .reward-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; }
 .reward-admin-actions input { max-width: 100%; }
 .reward-app-error { position: fixed; z-index: 650; inset: auto 16px 16px; width: fit-content; max-width: calc(100% - 32px); }
+
+.reward-approval-tasks { margin-block-end: 12px; }
+.dash-sidebar-section .reward-approval-tasks { max-height: 250px; overflow-y: auto; }
+.reward-approval-tasks-heading { margin: 0 0 8px; font-weight: 650; }
+.reward-approval-tasks ul { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.reward-approval-task {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border, var(--grid-lines));
+  border-radius: 12px;
+}
+.reward-approval-task-detail { display: grid; flex: 1; min-width: min(125px, 100%); gap: 4px; overflow-wrap: anywhere; }
+.reward-approval-task .task-checklist-assignees { flex-wrap: wrap; }
+.reward-approval-task .task-checklist-assignee { max-width: 100%; }
+.reward-approval-task .task-checklist-assignee-name { white-space: normal; }
+.reward-admin-row--review { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .reward-shop[data-motion="enabled"] .reward-wallet--collected svg,

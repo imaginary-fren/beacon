@@ -1,6 +1,6 @@
 ---
 title: "Reward Shop"
-description: "Spend chore stars on family rewards, save for a goal and approve requests in Parent Mode."
+description: "Spend chore earnings on family rewards, save for a goal and approve requests in Parent Mode."
 order: 13
 ---
 
@@ -9,20 +9,26 @@ order: 13
 ## Set up a shared tablet
 
 1. Create a parent profile and set a unique PIN for it under **Settings → Family Members**. Give each child who will use the Shop their own unique PIN.
-2. Choose **⭐** under **Settings → Chores → Rewards**. Set whole-star prices on eligible chores.
-3. Under **Settings → Chores → Manage Reward Shop**, unlock Parent Mode and enable the Shop. Check the household timezone and Daily Reset Time before the first check-off.
-4. Create rewards under **Catalogue**. Under **Star wallets**, choose an opening balance for each child.
-5. On the tablet, open **Reward Shop** in [Kid Display](/docs/features/kid-display/) or on the Chores screen. Children unlock their own profile. Parents can switch profiles and manually lock Parent Mode. Its default inactivity timeout is five minutes.
+2. Choose **$**, **€**, **£**, or **⭐** under **Settings → Chores → Rewards**. The Shop uses that currency for chore credits, prices, wallets, and approvals.
+3. Turn on **Enable Reward Shop** under **Settings → Chores** and enter a parent's PIN. Check the household timezone and Daily Reset Time before the first check-off.
+4. Create rewards under **Catalogue**. Under **Wallets**, choose an opening balance for each child.
+5. On the tablet, open **Reward Shop** in [Kid Display](/docs/features/kid-display/) or on the Chores screen. Children unlock their own profile to spend their balance. Parents can tap their name on the Chores screen and enter their PIN to open Parent Mode.
 
-An opening balance can start at zero, import verified historical stars after a review, or be entered by a parent. Older Beacon records usually lack a star unit and the value earned at check-off. The review identifies those records and shows previous MCP payouts. A payout with an unknown unit blocks automatic import for that child. A parent can reconcile it and enter a custom balance. Each wallet can be opened once. Later corrections use the adjustment form and require an audit reason.
+In **Settings → Chores**, use **Return to dashboard when idle** to turn automatic return on or off for Adventure Mode and Parent Mode. The default is 5 minutes, with a range of 1 to 60 minutes. Returning automatically locks the active profile. The **Parent PIN session timeout** under **Shop settings** protects parent actions independently. If that session expires first, Beacon asks for the PIN again.
+
+The Shop uses one wallet per child. Switching currency keeps the numeric value of existing balances, prices, and pending requests. For example, 12 ⭐ becomes $12.00. A fractional balance such as $12.50 appears as 12.5 ⭐ when switched back.
+
+An opening balance can start at zero, import verified historical earnings after a review, or be entered by a parent. The review shows check-offs without a verified earned amount and shows previous MCP payouts. A payout with an unknown unit blocks automatic import for that child. A parent can reconcile it and enter a custom balance. Each wallet can be opened once. Later corrections use the adjustment form and require an audit reason.
 
 ## Request and receive rewards
 
-Choose a category, pick a reward, and review its price and the balance after the request before confirming. Use **Keep saving** to set an active goal for a reward that needs more stars. A goal keeps track of progress without holding stars or stock. **My Rewards** shows balances, recent activity, and request status.
+Choose a category, pick a reward, and review its price and the balance after the request before confirming. Use **Keep saving** to set a goal for a reward you cannot yet afford. A goal keeps track of progress without reserving funds or stock. **My Rewards** shows balances, recent activity, and request status.
 
-A pending request holds its stars and one unit of any limited stock. Approval moves the hold to spent. A parent can mark a reward received later. Children can cancel their own pending requests, and parents can decline them. Both actions release stars and stock. Refunds return stars once. A refund before fulfilment releases stock. Correcting a fulfilled reward requires an explicit refund and reason, and the reward still counts toward stock and redemption limits. Cooldowns are measured from the request date for active or fulfilled claims.
+Confirming a request that needs approval adds one **Reward approvals** task tagged to the parent profiles. Unlock **Parent Mode** from **Tasks** to see it. It also appears on the dashboard's Tasks card while Parent Mode is unlocked. Select **Review** to open that request and choose **Approve** or **Decline**. The task clears for all parents when the request is approved, declined, or cancelled.
 
-A check-off earns the chore's whole-star value at the time it happens. Daily, weekly, and one-time rewards use the household's chore calendar. Chores with several allowed weekly check-offs earn at most once per chore day and up to that weekly limit. Undo uses the recorded credit. If the available balance is too low, release the pending hold or ask a parent to resolve the balance with an audited correction. Approved or fulfilled rewards keep their status.
+A pending request reserves its price and one unit of any limited stock. Approval moves the amount to spent. A parent can mark a reward received later. Children can cancel their own pending requests, and parents can decline them. Both actions release the reserved amount and stock. A refund credits the wallet once. A refund before fulfilment releases stock. Correcting a fulfilled reward requires an explicit refund and reason, and the reward still counts toward stock and redemption limits. Cooldowns are measured from the request date for active or fulfilled claims.
+
+A check-off earns the chore's configured value at the time it happens. Chores earn whole stars in star mode and can earn cents in money modes. Daily, weekly, and one-time rewards use the household's chore calendar. Chores with several allowed weekly check-offs earn at most once per chore day and up to that weekly limit. Undo uses the recorded credit. If the available balance is too low, release the pending hold or ask a parent to resolve the balance with an audited correction. Approved or fulfilled rewards keep their status.
 
 ## Optional celebrations
 
@@ -34,18 +40,18 @@ Sound starts off and can be enabled on each device. The Shop follows reduced mot
 - `beacon_reward_fulfilled`
 - `beacon_reward_goal_reached`
 
-Events are sent after the update is saved. They are best-effort and use Beacon's server connection. The Shop and wallets work with Home Assistant disconnected.
+Events are sent after the update is saved. They include `amount` and `currency_symbol`. In star mode they also include `stars`. The events are best-effort and use Beacon's server connection. The Shop and wallets work with Home Assistant disconnected.
 
 ## Storage and authorisation
 
-Beacon stores versioned Shop state in `beacon-reward-shop.json` on the existing `/data` volume. On first enable, it copies the existing completion and streak records into that snapshot and preserves the original files. Beacon then serves the current records from the snapshot. A Linux file lock serializes browser, voice and MCP writes across processes, and the snapshot is flushed and replaced atomically. The ledger records star amounts separately from legacy cents. A daily reset never clears spendable stars.
+Beacon stores versioned Shop state in `beacon-reward-shop.json` on the existing `/data` volume. On first enable, it copies the existing completion and streak records into that snapshot and preserves the original files. Beacon then serves the current records from the snapshot. A Linux file lock serializes browser, voice and MCP writes across processes, and the snapshot is flushed and replaced atomically. A daily reset never clears the spendable balance.
 
-Use a local volume with working file locks and atomic renames. Keep the current Beacon version on each process writing to the volume. Older external writers that edit the legacy JSON directly cannot participate in Shop accounting. The managed MCP balance reports stars, and monetary payout and chore editing tools require the equivalent operation in Parent Mode while managed. A child can check off their own assigned chores after profile unlock. Voice automations using a Beacon access token may check off assigned chores and cannot approve or refund rewards.
+Use a local volume with working file locks and atomic renames. Keep the current Beacon version on each process writing to the volume. Older external writers that edit the legacy JSON directly cannot participate in Shop accounting. The managed MCP balance reports the selected unit. Payout and chore editing tools require the equivalent operation in Parent Mode while managed. A child can check off their own assigned chores after profile unlock. Voice automations using a Beacon access token may check off assigned chores and cannot approve or refund rewards.
 
 Before initial setup, Beacon uses its normal family setup flow. A configured parent's PIN protects subsequent role and PIN changes. Once the Shop is managed, profile permissions continue protecting its underlying data and chore writes even when the Shop is closed. Device pairing grants access to Beacon. Parent operations also require a verified parent profile. Profile sessions expire and are cleared on server restart.
 
-Closing the Shop hides the catalogue and pauses new requests and request transitions. Wallet data, pending holds, and goals remain available on reopening. Check-offs continue to use the authoritative wallet while the Shop is closed.
+Turn off **Enable Reward Shop** under **Settings → Chores** to hide the shop from children and pause reward requests and approvals. Wallet data, pending holds, and goals are available when you turn the shop back on. Check-offs continue to credit the wallet while the shop is off.
 
-For a temporary browser-only preview, run `npm run dev -- --mode demo` and open `?display=sam-rivera&adventure=1`. Demo rewards are fictional and live in the session.
+For a temporary browser-only preview, run `npm run dev -- --mode demo` and open `?display=sam-rivera&adventure=1`. Request a fictional reward and select **Preview Parent Mode** in the shop to try approving, declining, fulfilling, or refunding it. Return to **My Rewards** to see the child’s status and balance.
 
 See [Docker deployment and rollback](/docs/getting-started/deployment/#reward-shop-upgrades-and-rollback).

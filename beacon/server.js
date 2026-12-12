@@ -179,6 +179,8 @@ const handleRewardShop = createRewardRoutes({
   authenticate: establishedSession,
   collectBody,
   send: json,
+  writeChores: (chores) => atomicWriteJson(path.join(DATA_DIR, 'beacon_chores.json'), chores),
+  writeCompletions: (completions) => atomicWriteJson(path.join(DATA_DIR, 'beacon_completions.json'), completions),
   postRewardEvents(events) {
     if (HA_ACCESS_TOKEN) return publishStoredChoreEvents(events);
   },
@@ -804,7 +806,10 @@ async function handleDataApi(req, res) {
       const state = readRewardState(DATA_DIR);
       if (state && key === 'beacon_payouts') return json(res, 403, { error: 'View payout history in Parent Mode.' });
       if (state && key === 'beacon_completions') {
-        return json(res, 200, state.completions.map(({ star_transaction, star_occurrence, reward_unit, earned_stars, ...completion }) => completion));
+        return json(res, 200, state.completions.map(({ star_transaction, star_occurrence, reward_unit, earned_stars, earned_cents, ...completion }) => {
+          const amount = earned_cents ?? (typeof earned_stars === 'number' ? earned_stars * 100 : undefined);
+          return amount === undefined ? completion : { ...completion, value_at_completion_cents: amount };
+        }));
       }
       if (state && key === 'beacon_streaks') return json(res, 200, state.streaks);
       if (state && key === 'beacon-settings') {
@@ -871,6 +876,13 @@ async function handleDataApi(req, res) {
           if (key === 'beacon-settings') {
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('settings must be an object');
             delete parsed.rewardShopEnabled;
+            if (!Object.hasOwn(parsed, 'guestPin')) {
+              const current = await fsp.readFile(filePath, 'utf8').then(JSON.parse).catch((error) => {
+                if (error.code === 'ENOENT') return {};
+                throw error;
+              });
+              if (typeof current?.guestPin === 'string') parsed.guestPin = current.guestPin;
+            }
           }
           await atomicWriteJson(filePath, parsed);
         }
@@ -1570,7 +1582,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (pathname === '/beacon-auth/verify-pin') {
-    handleVerifyPin(req, res, { dataDir: DATA_DIR, limiter: pinLimiter });
+    handleVerifyPin(req, res, {
+      dataDir: DATA_DIR,
+      limiter: pinLimiter,
+      startGuest: (pin) => readRewardState(DATA_DIR) ? profiles.startGuest(req, establishedSession(req), pin) : null,
+    });
     return;
   }
 

@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Check, Gift, Lock, Star, Target, Wallet } from 'lucide-react';
-import type { FamilyMember } from '../../types/family';
+import { STAR_CURRENCY, type FamilyMember } from '../../types/family';
 import type { RewardOffer, RewardShopView, RewardStatus } from '../../types/rewards';
+import { formatRewardAmount } from '../../utils/reward-amount';
 
 interface Props {
   member: FamilyMember;
   view: RewardShopView;
+  currencySymbol: string;
   hideUnaffordable?: boolean;
   animations?: boolean;
   onClose: () => void;
@@ -13,6 +15,7 @@ interface Props {
   onCancel: (id: string) => Promise<void>;
   onGoal: (id: string | null) => Promise<void>;
   onSwitch?: () => void;
+  onPreviewParent?: () => void;
 }
 
 const statusLabels: Record<RewardStatus, string> = {
@@ -21,14 +24,14 @@ const statusLabels: Record<RewardStatus, string> = {
   fulfilled: 'Reward received',
   declined: 'Request declined',
   cancelled: 'Request cancelled',
-  refunded: 'Stars returned',
+  refunded: 'Refunded',
 };
 
 function RewardArt({ reward }: { reward: RewardOffer }) {
   return reward.image ? <img src={reward.image} alt="" /> : <span aria-hidden="true">{reward.icon}</span>;
 }
 
-export function RewardShop({ member, view, hideUnaffordable, animations = true, onClose, onRequest, onCancel, onGoal, onSwitch }: Props) {
+export function RewardShop({ member, view, currencySymbol, hideUnaffordable, animations = true, onClose, onRequest, onCancel, onGoal, onSwitch, onPreviewParent }: Props) {
   const [category, setCategory] = useState('');
   const [history, setHistory] = useState(false);
   const [selected, setSelected] = useState<RewardOffer | null>(null);
@@ -43,6 +46,8 @@ export function RewardShop({ member, view, hideUnaffordable, animations = true, 
   const confirmationId = useId();
   const saving = useRef(false);
   const { wallet, offers, requests, transactions, goal } = view;
+  const formatAmount = (amount: number) => formatRewardAmount(amount, currencySymbol);
+  const CurrencyIcon = currencySymbol === STAR_CURRENCY ? Star : Wallet;
   const lastEarned = useRef(wallet.earned);
   const [starsCollected, setStarsCollected] = useState(false);
   const categories = Array.from(new Set(offers.map((offer) => offer.category)));
@@ -132,8 +137,8 @@ export function RewardShop({ member, view, hideUnaffordable, animations = true, 
         <div className="reward-card-details">
           <span className="reward-category">{reward.category}</span>
           <h3>{reward.name}</h3>
-          <div className="reward-price"><Star aria-hidden="true" size={17} /> {reward.cost} stars</div>
-          {reward.unavailable ? <p>{reward.unavailable}</p> : shortfall > 0 && <p>{shortfall} more stars to go</p>}
+          <div className="reward-price">{formatAmount(reward.cost)}</div>
+          {reward.unavailable ? <p>{reward.unavailable}</p> : shortfall > 0 && <p>{formatAmount(shortfall)} more to go</p>}
           <button type="button" disabled={locked || waiting || pending} onClick={() => setSelected(reward)}>
             {waiting ? 'Awaiting approval' : locked ? <><Lock size={16} /> Unavailable</> : shortfall ? 'Keep saving' : 'Get reward'}
           </button>
@@ -148,6 +153,7 @@ export function RewardShop({ member, view, hideUnaffordable, animations = true, 
         <div className="reward-shop-nav">
           <button type="button" onClick={onClose}><ArrowLeft size={19} /> Back</button>
           {onSwitch && <button type="button" onClick={onSwitch}>Switch profile</button>}
+          {onPreviewParent && <button type="button" onClick={onPreviewParent}>Preview Parent Mode</button>}
           <button type="button" onClick={toggleSound} aria-pressed={sound}>Sound</button>
           <button type="button" aria-pressed={history} onClick={() => setHistory(!history)}><Wallet size={19} /> {history ? 'Shop' : 'My Rewards'}</button>
         </div>
@@ -156,27 +162,27 @@ export function RewardShop({ member, view, hideUnaffordable, animations = true, 
             <span className="reward-avatar" aria-hidden="true">{/^(https?:\/\/|data:image\/)/i.test(member.avatar) ? <img src={member.avatar} alt="" /> : member.avatar}</span>
             <div><p>{member.name}’s adventure</p><h1>{history ? 'My Rewards' : 'Reward Shop'}</h1></div>
           </div>
-          <div className={`reward-wallet${starsCollected ? ' reward-wallet--collected' : ''}`}><Star aria-hidden="true" /><div aria-live="polite"><strong>{wallet.available}</strong><span>Stars available</span>{wallet.reserved > 0 && <span>{wallet.reserved} reserved</span>}</div></div>
+          <div className={`reward-wallet${starsCollected ? ' reward-wallet--collected' : ''}`}><CurrencyIcon aria-hidden="true" /><div aria-live="polite"><strong>{formatAmount(wallet.available)}</strong><span>Available balance</span>{wallet.reserved > 0 && <span>{formatAmount(wallet.reserved)} reserved</span>}</div></div>
         </div>
       </header>
       <div className="reward-shop-body">
         {message && <p role="status" className="reward-notice"><Check size={20} /> {message}</p>}
         {error && !selected && <p role="alert" className="reward-error">{error}</p>}
-        {!wallet.initialized && <p className="reward-notice">Ask a parent to set up your star wallet.</p>}
+        {!wallet.initialized && <p className="reward-notice">Ask a parent to set up your reward wallet.</p>}
         {history ? (
           <div className="reward-history">
             <section><h2>Your rewards</h2>
               {requests.length === 0 && <p>Your requests will show up here.</p>}
               {requests.map((request) => (
                 <article className="reward-history-row" key={request.id}>
-                  <div><strong>{request.rewardName}</strong><p>{statusLabels[request.status]} · {request.price} stars</p>{request.note && <p>{request.note}</p>}</div>
-                  {request.status === 'pending' && <button disabled={pending} onClick={() => void run(() => onCancel(request.id), 'Request cancelled. Your stars are available again.')}>Cancel</button>}
+                  <div><strong>{request.rewardName}</strong><p>{statusLabels[request.status]} · {formatAmount(request.price)}</p>{request.note && <p>{request.note}</p>}</div>
+                  {request.status === 'pending' && <button disabled={pending} onClick={() => void run(() => onCancel(request.id), 'Request cancelled. The amount is back in your available balance.')}>Cancel</button>}
                 </article>
               ))}
             </section>
-            <section><h2>Star wallet</h2><p>{wallet.available} available · {wallet.reserved} reserved · {wallet.spent} spent · {wallet.refunded} returned</p>
-              {transactions.length === 0 && <p>Your star activity will show up here.</p>}
-              {transactions.slice().reverse().map((transaction) => <article className="reward-history-row" key={transaction.id}><div><strong>{transaction.reason || transaction.type.replace(/_/g, ' ')}</strong><p>{new Date(transaction.timestamp).toLocaleDateString()}</p></div><span>{transaction.amount} ★</span></article>)}
+            <section><h2>Reward wallet</h2><p>{formatAmount(wallet.available)} available · {formatAmount(wallet.reserved)} reserved · {formatAmount(wallet.spent)} spent · {formatAmount(wallet.refunded)} returned</p>
+              {transactions.length === 0 && <p>Your wallet activity will show up here.</p>}
+              {transactions.slice().reverse().map((transaction) => <article className="reward-history-row" key={transaction.id}><div><strong>{transaction.reason || transaction.type.replace(/_/g, ' ')}</strong><p>{new Date(transaction.timestamp).toLocaleDateString()}</p></div><span>{formatAmount(transaction.amount)}</span></article>)}
             </section>
           </div>
         ) : (
@@ -185,9 +191,9 @@ export function RewardShop({ member, view, hideUnaffordable, animations = true, 
               <section className={`reward-goal${!remaining && !goal.unavailable ? ' reward-goal--reached' : ''}`}>
                 <div className="reward-goal-art"><RewardArt reward={goal} /></div>
                 <div><span className="reward-category"><Target size={16} /> Your savings goal</span><h2>{goal.name}</h2>
-                  <p role="status">{goal.unavailable ?? (remaining ? `${remaining} more stars to go` : 'You reached your goal!')}</p>
+                  <p role="status">{goal.unavailable ?? (remaining ? `${formatAmount(remaining)} more to go` : 'You reached your goal!')}</p>
                   <progress aria-label="Savings goal progress" max={goal.cost} value={Math.min(wallet.available, goal.cost)} />
-                  <span>{wallet.available} of {goal.cost} stars</span>
+                  <span>{formatAmount(wallet.available)} of {formatAmount(goal.cost)} · {Math.floor(Math.min(1, wallet.available / goal.cost) * 100)}%</span>
                 </div>
                 <button disabled={pending} type="button" onClick={() => void run(() => onGoal(null), 'Savings goal removed.')}>Remove goal</button>
               </section>
@@ -205,8 +211,8 @@ export function RewardShop({ member, view, hideUnaffordable, animations = true, 
         <dialog className="reward-dialog" ref={dialog} aria-labelledby={confirmationId} onCancel={(event) => { event.preventDefault(); if (!pending) setSelected(null); }}>
           <div className="reward-goal-art"><RewardArt reward={selected} /></div>
           <h2 id={confirmationId}>{selected.name}</h2><p>{selected.description}</p>
-          <dl><div><dt>Price</dt><dd>{selected.cost} stars</dd></div><div><dt>Available now</dt><dd>{wallet.available} stars</dd></div>
-            {selected.cost <= wallet.available && <div><dt>Available after request</dt><dd>{wallet.available - selected.cost} stars</dd></div>}
+          <dl><div><dt>Price</dt><dd>{formatAmount(selected.cost)}</dd></div><div><dt>Available now</dt><dd>{formatAmount(wallet.available)}</dd></div>
+            {selected.cost <= wallet.available && <div><dt>Available after request</dt><dd>{formatAmount(wallet.available - selected.cost)}</dd></div>}
           </dl>
           {error && <p role="alert" className="reward-error">{error}</p>}
           <div className="reward-dialog-actions">

@@ -27,11 +27,12 @@ const readline = require('readline');
 // Same local-day rule as src/api/date-keys.ts. That module is TypeScript; this
 // server is CommonJS, so it loads the shared .cjs implementation directly.
 const { addCalendarDays, localDayKey } = require('./src/api/local-day-key.cjs');
-const { choreDayKey, resetTimeFromSettings } = require('./src/api/chore-day.cjs');
+const { advanceStreak, choreDayKey, resetTimeFromSettings, rewindStreak } = require('./src/api/chore-day.cjs');
+const { choreIsDue } = require('./lib/chore-occurrences.cjs');
 const { applyMealMigration, mergeMealPlan, writeMealPlan } = require('./lib/meal-plan-files.cjs');
 const { migrateFamilyPins, toPublicMembers } = require('./lib/family-pins.cjs');
 const { readRewardState, projectedList, readJson, transact } = require('./lib/reward-store.cjs');
-const { walletFor } = require('./lib/reward-wallet.cjs');
+const { walletFor, rewardCurrency, STAR_CURRENCY } = require('./lib/reward-wallet.cjs');
 const { checkOff } = require('./lib/chore-mutations.cjs');
 
 // ---------------------------------------------------------------------------
@@ -207,7 +208,7 @@ function calculateBalance(memberId) {
     .filter((c) => c.member_id === memberId)
     .reduce((sum, c) => {
       const chore = choreMap.get(c.chore_id);
-      return sum + (chore ? chore.value_cents || 0 : 0);
+      return sum + (c.value_at_completion_cents ?? chore?.value_cents ?? 0);
     }, 0);
 
   const paid = payouts
@@ -677,52 +678,41 @@ async function executeTool(name, args) {
         };
       }
 
-      if (action === 'complete') {
-        // Enforce max_completions per period
-        if (chore.max_completions) {
-          const now = new Date();
-          const resetTime = readChoreResetTime();
-          const daily = chore.frequency === 'daily';
-          let periodStart;
-          if (daily) {
-            periodStart = choreDayKey(now, null, resetTime);
-          } else if (chore.frequency === 'weekly') {
-            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-            periodStart = localDayKey(d);
-          }
-          if (periodStart) {
-            const periodCount = completions.filter(
-              (c) =>
-                c.chore_id === chore.id &&
-                c.member_id === member.id &&
-                c.completed_at &&
-                completionDayKey(c.completed_at, resetTime, daily) >= periodStart
-            ).length;
-            if (periodCount >= chore.max_completions) {
-              return {
-                success: false,
-                error: `${member.name} has already completed "${chore.name}" ${periodCount}/${chore.max_completions} times this ${chore.frequency === 'daily' ? 'day' : 'week'}`,
-              };
-            }
-          }
-        }
+      const now = new Date();
+      const resetTime = readChoreResetTime();
+      const day = choreDayKey(now, null, resetTime);
+      const checkedToday = (entry) => entry.chore_id === chore.id && entry.member_id === member.id
+        && choreDayKey(entry.completed_at, null, resetTime) === day;
+      const streaks = loadJson('beacon_streaks.json');
+      const streakIndex = streaks.findIndex((entry) => entry.member_id === member.id);
 
+      if (action === 'complete') {
+        if (completions.some(checkedToday) || !choreIsDue(chore, member.id, completions, day, null, resetTime)) {
+          return { success: false, error: `${member.name} has already completed "${chore.name}" for its schedule.` };
+        }
         const completion = {
           chore_id: chore.id,
           member_id: member.id,
-          completed_at: new Date().toISOString(),
+          completed_at: now.toISOString(),
+          value_at_completion_cents: chore.value_cents ?? 0,
         };
         completions.push(completion);
         saveJson('beacon_completions.json', completions);
+        const streak = advanceStreak(streaks[streakIndex] ?? { member_id: member.id }, now, null, resetTime);
+        if (streakIndex < 0) streaks.push(streak);
+        else streaks[streakIndex] = streak;
+        saveJson('beacon_streaks.json', streaks);
         return { success: true, message: `${member.name} completed "${chore.name}"` };
       }
 
       if (action === 'uncomplete') {
         const before = completions.length;
-        completions = completions.filter(
-          (c) => !(c.chore_id === chore.id && c.member_id === member.id)
-        );
+        completions = completions.filter((entry) => !checkedToday(entry));
         saveJson('beacon_completions.json', completions);
+        if (before !== completions.length && streakIndex >= 0) {
+          streaks[streakIndex] = rewindStreak(streaks[streakIndex], completions, member.id, now, null, resetTime);
+          saveJson('beacon_streaks.json', streaks);
+        }
         return {
           success: true,
           message: `Uncompleted "${chore.name}" for ${member.name}`,
@@ -879,10 +869,11 @@ async function executeTool(name, args) {
       // Add balance info for child members
       const kidBalances = {};
       const shop = readRewardState(DATA_DIR);
+      const currency = shop && rewardCurrency(readJson(DATA_DIR, 'beacon-settings.json', {}));
       for (const member of members) {
         if (member.role === 'child') {
           if (shop) {
-            kidBalances[member.name] = { unit: 'stars', ...walletFor(shop, member.id) };
+            kidBalances[member.name] = { unit: currency === STAR_CURRENCY ? 'stars' : currency, ...walletFor(shop, member.id) };
             continue;
           }
           const bal = calculateBalance(member.id);
@@ -898,11 +889,12 @@ async function executeTool(name, args) {
     case 'beacon_get_balances': {
       const members = loadJson('beacon_family_members.json');
       const state = readRewardState(DATA_DIR);
+      const currency = state && rewardCurrency(readJson(DATA_DIR, 'beacon-settings.json', {}));
       const balances = {};
       for (const member of members) {
         if (member.role === 'child') {
           if (state) {
-            balances[member.name] = { member_id: member.id, unit: 'stars', ...walletFor(state, member.id) };
+            balances[member.name] = { member_id: member.id, unit: currency === STAR_CURRENCY ? 'stars' : currency, ...walletFor(state, member.id) };
             continue;
           }
           const bal = calculateBalance(member.id);

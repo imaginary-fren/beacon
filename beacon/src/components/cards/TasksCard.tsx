@@ -1,5 +1,6 @@
 import { DashboardCardProps, TodoItem } from '../../types/dashboard-cards';
 import { TaskChecklist } from '../TaskChecklist';
+import { RewardApprovalTasks } from '../rewards/RewardApprovalTasks';
 import { MEMBER_COLORS } from '../../types/family';
 import type { TaskmateUser } from '../../types/taskmate';
 import { useTranslation } from '../../i18n';
@@ -7,11 +8,12 @@ import { useTranslation } from '../../i18n';
 /** Sidebar "Tasks" section — HA todo items (optionally grouped by TaskMate user), or chores checklist fallback. */
 export function TasksCard({ context }: DashboardCardProps) {
   const { t } = useTranslation();
-  const { todoItems, onToggleTodo, taskmateUsers, filteredChores, completedChoreIds, onToggleChore, members, guestCheckedChoreIds } = context;
+  const { todoItems, onToggleTodo, taskmateUsers, filteredChores, completedChoreIds, onToggleChore, members, guestCheckedChoreIds, guestActive, onReviewReward } = context;
 
   return (
     <section className="dash-sidebar-section">
       <h3 className="dash-sidebar-heading">{t('dashboard.tasks')}</h3>
+      {!guestActive && onReviewReward && <RewardApprovalTasks members={members} onReview={onReviewReward} />}
       {todoItems.length > 0 ? (
         <TaskGroups items={todoItems} users={taskmateUsers} onToggleTodo={onToggleTodo} />
       ) : (

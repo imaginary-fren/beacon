@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { append, demand, objectKey, requireInt, walletFor } = require('./reward-wallet.cjs');
+const { append, demand, objectKey, requireInt, requireAmount, walletFor, STAR_CURRENCY } = require('./reward-wallet.cjs');
 
 const DAY_MS = 86_400_000;
 const consumesStock = (request) => ['pending', 'approved', 'fulfilled'].includes(request.status)
@@ -35,8 +35,8 @@ function requestReward(state, { actor, rewardId, now }) {
   const unavailable = unavailableReason(state, reward, actor.id, now);
   demand(!unavailable, unavailable);
   const wallet = walletFor(state, actor.id);
-  demand(wallet.initialized, 'Ask a parent to set up your star wallet.');
-  demand(wallet.available >= reward.cost, 'Keep saving. You need more available stars.');
+  demand(wallet.initialized, 'Ask a parent to set up your reward wallet.');
+  demand(wallet.available >= reward.cost, 'Keep saving. Your available balance is too low.');
 
   const request = {
     id: randomUUID(), childId: actor.id, rewardId, rewardName: reward.name, price: reward.cost,
@@ -145,7 +145,7 @@ function saveReward(state, input, childIds, now) {
   }
   const reward = {
     id: previous?.id ?? randomUUID(), name, description: text(input.description, 480), icon: text(input.icon, 20) || '🎁',
-    image, category: input.category, cost: requireInt(input.cost, 1),
+    image, category: input.category, cost: requireAmount(input.cost, 0.01),
     eligibleIds: Array.from(new Set(input.eligibleIds)), archived: input.archived === true,
     featured: input.featured === true, requiresApproval: input.requiresApproval !== false,
     startsAt, endsAt, stock, globalLimit, childLimit, cooldownDays: cap(input.cooldownDays, 365),
@@ -169,18 +169,22 @@ function setGoal(state, actor, rewardId) {
   return { goal: reward.id };
 }
 
-function goalEvent(state, childId, before, now) {
+function eventAmount(amount, currency) {
+  return { amount, currency_symbol: currency, ...(currency === STAR_CURRENCY && { stars: amount }) };
+}
+
+function goalEvent(state, childId, before, now, currency) {
   if (!state.enabled || !state.notifications) return null;
   const goalId = state.goals[objectKey(childId)];
   const reward = goalId && state.catalogue.find((item) => item.id === goalId);
   if (!reward || unavailableReason(state, reward, childId, now) || before >= reward.cost
     || walletFor(state, childId).available < reward.cost) return null;
-  return { event: 'beacon_reward_goal_reached', data: { member_id: childId, reward_id: reward.id, stars: reward.cost } };
+  return { event: 'beacon_reward_goal_reached', data: { member_id: childId, reward_id: reward.id, ...eventAmount(reward.cost, currency) } };
 }
 
-function requestEvent(request, event) {
+function requestEvent(request, event, currency) {
   return { event: `beacon_reward_${event}`, data: {
-    request_id: request.id, member_id: request.childId, reward_id: request.rewardId, stars: request.price,
+    request_id: request.id, member_id: request.childId, reward_id: request.rewardId, ...eventAmount(request.price, currency),
   } };
 }
 

@@ -14,6 +14,7 @@ const {
   eventsForChoreChange,
 } = require('./chore-privileges.cjs');
 const { advanceStreak } = require('./chore-day.cjs');
+const { choreIsDue } = require('./chore-occurrences.cjs');
 
 const STOP = new Set(['the', 'a', 'an', 'my', 'our', 'to']);
 
@@ -288,10 +289,12 @@ function applyChoreCompletion({ members, chores, completions, streaks, pair, now
   const who = memberLabel(member);
   const zone = timeZone || null;
   const today = dayKey(now, zone, resetTime);
-  if (doneToday(completions, chore.id, member.id, now, zone, resetTime)) {
+  const before = Array.isArray(completions) ? completions : [];
+  const due = choreIsDue(chore, member.id, before, today, zone, resetTime);
+  if (!due || doneToday(completions, chore.id, member.id, now, zone, resetTime)) {
     return {
       already: true,
-      response: `${title} is already done for ${who} today.`,
+      response: due ? `${title} is already done for ${who} today.` : `${title} is already done for ${who} for this schedule.`,
       completion: null,
       completions: Array.isArray(completions) ? completions : [],
       streaks: Array.isArray(streaks) ? streaks : [],
@@ -304,12 +307,12 @@ function applyChoreCompletion({ members, chores, completions, streaks, pair, now
     };
   }
 
-  const before = Array.isArray(completions) ? completions : [];
   const progressBefore = memberProgress(member.id, chores, before, today, zone, resetTime);
   const completion = {
     chore_id: chore.id,
     member_id: member.id,
     completed_at: now.toISOString(),
+    ...(Number.isSafeInteger(chore.value_cents) && { value_at_completion_cents: chore.value_cents }),
   };
   const nextCompletions = before.concat(completion);
   const progressAfter = memberProgress(member.id, chores, nextCompletions, today, zone, resetTime);

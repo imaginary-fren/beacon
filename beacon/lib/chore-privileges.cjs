@@ -12,6 +12,7 @@
  */
 
 const { choreDayKey, normalizeResetTime } = require('./chore-day.cjs');
+const { dueChoresForMember } = require('./chore-occurrences.cjs');
 
 const PRIVILEGE_DOMAINS = Object.freeze(['switch', 'input_boolean', 'light', 'fan']);
 const CHORE_COMPLETED_EVENT = 'beacon_chore_completed';
@@ -22,14 +23,9 @@ function dayKey(value, timeZone, resetTime) {
   return choreDayKey(value, timeZone, resetTime);
 }
 
-function assignedChores(chores, memberId) {
-  return (Array.isArray(chores) ? chores : []).filter(
-    (chore) => chore && Array.isArray(chore.assigned_to) && chore.assigned_to.includes(memberId),
-  );
-}
-
 function memberProgress(memberId, chores, completions, localDate, timeZone, resetTime) {
-  const assigned = assignedChores(chores, memberId);
+  const assigned = dueChoresForMember(Array.isArray(chores) ? chores : [], memberId,
+    Array.isArray(completions) ? completions : [], localDate, timeZone, resetTime);
   const done = new Set();
   for (const completion of Array.isArray(completions) ? completions : []) {
     if (!completion || completion.member_id !== memberId) continue;

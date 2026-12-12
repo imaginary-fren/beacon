@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { GroceryList } from '../types/grocery';
 import { AnyListClient } from '../api/anylist';
@@ -45,6 +45,7 @@ interface GroceryViewProps {
   grocyEnabled?: boolean;
   /** Home Assistant connection used by useGrocery. Ignored when Grocy is off. */
   connected?: boolean;
+  rewardApprovals?: ReactNode;
 }
 
 export function GroceryView({
@@ -53,6 +54,7 @@ export function GroceryView({
   groceryListIds = [],
   grocyEnabled = false,
   connected = false,
+  rewardApprovals,
 }: GroceryViewProps) {
   const { t } = useTranslation();
   const [haLists, setHaLists] = useState<GroceryList[]>([]);
@@ -319,6 +321,7 @@ export function GroceryView({
 
       {/* Items list */}
       <div className="grocery-view-list">
+        {mode === 'tasks' && rewardApprovals}
         {loading && items.length === 0 ? (
           <div className="grocery-view-loading">{t('grocery.loadingItems')}</div>
         ) : items.length === 0 && !loading ? (

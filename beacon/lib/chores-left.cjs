@@ -14,6 +14,8 @@ const { dayKey } = require('./chore-privileges.cjs');
 const { resolveResetTime } = require('./chore-day.cjs');
 const { assignmentPairs, matchMembers } = require('./chore-match.cjs');
 const { readList, FILES } = require('./complete-chore.cjs');
+const { choreIsDue } = require('./chore-occurrences.cjs');
+const { projectedList } = require('./reward-store.cjs');
 
 function joinNames(names) {
   if (names.length <= 1) return names[0] || '';
@@ -98,8 +100,9 @@ function listChoresLeft({ members, chores, completions, name, now, timeZone, res
   }
 
   const left = pool.filter((pair) => {
-    if (!pair.member) return true;
-    return !doneToday(completions, pair.chore.id, pair.member.id, today, timeZone, resetTime);
+    const memberId = pair.member?.id ?? '';
+    return choreIsDue(pair.chore, memberId, completions ?? [], today, timeZone, resetTime)
+      && !doneToday(completions, pair.chore.id, memberId, today, timeZone, resetTime);
   });
 
   if (!person && pairs.length === 0) {
@@ -142,7 +145,7 @@ async function listStoredChores(deps, name) {
   const [members, chores, completions] = await Promise.all([
     readList(dataDir, FILES.members),
     readList(dataDir, FILES.chores),
-    readList(dataDir, FILES.completions),
+    projectedList(dataDir, FILES.completions),
   ]);
   return listChoresLeft({ members, chores, completions, name, now, timeZone, resetTime });
 }

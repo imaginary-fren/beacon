@@ -9,7 +9,7 @@ export function chorePayoutRange(now: Date, schedule: 'weekly' | 'monthly'): [st
   return [localDayKey(startOfWeek(now, { weekStartsOn: 0 })), localDayKey(endOfWeek(now, { weekStartsOn: 0 }))];
 }
 
-/** Sum credited check-offs at their current chore values, as shown on the leaderboard. */
+/** Use the captured value for recorded earnings and the chore value for older records. */
 export function choreEarnings(
   chores: readonly Chore[],
   completions: readonly ChoreCompletion[],
@@ -23,15 +23,15 @@ export function choreEarnings(
     if (completion.member_id === UNCREDITED_MEMBER_ID) continue;
     const date = localDayKey(completion.completed_at);
     if (date < startDate || date > endDate) continue;
-    const chore = choresById.get(completion.chore_id);
-    if (!chore) continue;
+    const amount = completion.value_at_completion_cents ?? choresById.get(completion.chore_id)?.value_cents;
+    if (amount === undefined) continue;
 
     const earnings = earningsByMember.get(completion.member_id) ?? {
       member_id: completion.member_id,
       total_cents: 0,
       chore_count: 0,
     };
-    earnings.total_cents += chore.value_cents;
+    earnings.total_cents += amount;
     earnings.chore_count += 1;
     earningsByMember.set(completion.member_id, earnings);
   }

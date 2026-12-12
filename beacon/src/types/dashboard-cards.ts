@@ -95,6 +95,7 @@ export interface DashboardCardContext {
   onPlanMeals?: () => void;
   todoItems: TodoItem[];
   onToggleTodo?: (uid: string, currentStatus: string, listId?: string) => void;
+  onReviewReward?: (requestId: string) => void;
   taskmateUsers: TaskmateUser[];
   filteredChores: Chore[];
   completedChoreIds: Set<string>;

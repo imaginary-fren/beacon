@@ -7,10 +7,11 @@ function localDateField(value?: string) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-export function RewardEditor({ reward, duplicate = false, data, onSave, onClose }: {
+export function RewardEditor({ reward, duplicate = false, data, currencySymbol, onSave, onClose }: {
   reward?: Reward;
   duplicate?: boolean;
   data: RewardShopAdminData;
+  currencySymbol: string;
   onSave: (input: object) => Promise<boolean>;
   onClose: () => void;
 }) {
@@ -59,7 +60,7 @@ export function RewardEditor({ reward, duplicate = false, data, onSave, onClose 
       <div className="reward-admin-grid">
         <label>Name<input name="name" defaultValue={duplicate ? `${reward?.name} copy` : reward?.name} maxLength={100} required /></label>
         <label>Category<select name="category" defaultValue={reward?.category}>{categories.map((category) => <option key={category}>{category}</option>)}</select></label>
-        <label>Star price<input name="cost" type="number" min="1" max="1000000" defaultValue={reward?.cost || 10} required /></label>
+        <label>Price ({currencySymbol})<input name="cost" type="number" min="0.01" max="1000000" step="0.01" defaultValue={reward?.cost ?? 10} required /></label>
         <label>Emoji<input name="icon" defaultValue={reward?.icon || '🎁'} maxLength={20} /></label>
         <label>Description<textarea name="description" defaultValue={reward?.description} maxLength={480} /></label>
         <label>Illustration<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => pickImage(event.target.files?.[0])} /></label>

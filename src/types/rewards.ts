@@ -67,6 +67,7 @@ export interface RewardOffer extends Reward {
 
 export interface RewardShopView {
   hideUnaffordable?: boolean;
+  currencySymbol?: string;
   wallet: StarWallet;
   offers: RewardOffer[];
   requests: RewardRequest[];

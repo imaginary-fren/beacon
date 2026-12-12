@@ -216,11 +216,38 @@ function advanceStreak(streak, now, timeZone, resetTime) {
     longest,
     last_completed: Number.isNaN(instant.getTime()) ? new Date().toISOString() : instant.toISOString(),
     last_chore_day: today,
+    previous_run: {
+      current: Number(base.current) || 0,
+      longest: Number(base.longest) || 0,
+      last_completed: base.last_completed || '',
+      ...(base.last_chore_day && { last_chore_day: base.last_chore_day }),
+    },
   };
+}
+
+function rewindStreak(streak, completions, memberId, now, timeZone, resetTime) {
+  const today = choreDayKey(now, timeZone, resetTime);
+  if (creditedChoreDay(streak, timeZone) !== today) return streak;
+  const days = new Map();
+  for (const completion of completions) {
+    if (completion.member_id !== memberId) continue;
+    const day = choreDayKey(completion.completed_at, timeZone, resetTime);
+    if (day === today) return streak;
+    if (day && day < today) days.set(day, completion.completed_at);
+  }
+  if (streak.previous_run) return { member_id: memberId, ...streak.previous_run };
+
+  // Legacy rows have no snapshot of the streak before today's first check-off.
+  const last = [...days.keys()].sort().at(-1);
+  let current = 0;
+  for (let day = last; days.has(day); day = addCalendarDays(day, -1)) current += 1;
+  return { member_id: memberId, current, longest: streak.longest, last_completed: days.get(last) || '',
+    ...(last && { last_chore_day: last }) };
 }
 
 module.exports = {
   advanceStreak,
+  rewindStreak,
   choreDayKey,
   normalizeResetTime,
   parseResetMinutes,
