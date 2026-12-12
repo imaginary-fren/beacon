@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const fr: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Mode aventure',
+  'adventure.displayStyle': 'Style de l’écran enfant',
+  'adventure.animations': 'Animations de réussite',
+  'chores.openAdventure': 'Ouvrir le mode aventure de {name}',
+  'chores.openParentMode': 'Ouvrir le mode parent de {name}',
+  'adventure.dailyProgress': 'Missions du jour',
+  'adventure.progressCount': '{done} sur {total} terminées',
+  'adventure.starsEarned': 'Étoiles gagnées',
+  'adventure.rewardsEarned': 'Récompenses gagnées',
+  'adventure.allDone': 'Toutes les missions sont terminées. Bravo !',
+  'adventure.noMissions': 'Pas de mission ici aujourd’hui',
+  'adventure.loading': 'Chargement des missions…',
+  'adventure.saveFailed': 'La mission n’a pas été mise à jour. Touche-la à nouveau pour réessayer.',
+
   // ---- common ----
   'common.save': 'Enregistrer',
   'common.cancel': 'Annuler',
@@ -560,6 +575,11 @@ export const fr: Record<TranslationKey, string> = {
   'settings.chores.title': 'Corvées',
   'settings.chores.desc': 'Gérez le suivi des corvées et les paramètres de récompense.',
   'settings.chores.enableLabel': 'Activer les corvées',
+  'settings.chores.shopEnabled': 'Activer la boutique de récompenses',
+  'settings.chores.shopEnabledDescription': 'Permet aux enfants de consulter les récompenses et de dépenser leur solde.',
+  'settings.chores.idleReturn': 'Revenir au tableau de bord en cas d’inactivité',
+  'settings.chores.idleReturnDescription': 'Quitte le mode aventure ou le mode parent après une période d’inactivité.',
+  'settings.chores.idleReturnMinutes': 'Délai d’inactivité (minutes)',
   'settings.chores.enableSublabel': 'Affiche le suivi des corvées et des récompenses',
   'settings.chores.dailyResetTimeLabel': 'Heure de réinitialisation quotidienne',
   'settings.chores.dailyResetTimeSublabel': 'Quand les corvées quotidiennes se réinitialisent',

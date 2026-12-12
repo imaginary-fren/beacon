@@ -16,6 +16,7 @@ export function isValidChoreResetTime(value: unknown): boolean {
 type Listener = () => void;
 
 let current: string | null = null;
+let timeZone: string | null = null;
 const listeners = new Set<Listener>();
 
 export function publishChoreResetTime(resetTime: string | null | undefined): void {
@@ -35,3 +36,11 @@ export function subscribeChoreResetTime(listener: Listener): () => void {
     listeners.delete(listener);
   };
 }
+
+export function publishChoreTimeZone(zone: string | null): void {
+  if (timeZone === zone) return;
+  timeZone = zone;
+  for (const listener of listeners) listener();
+}
+
+export function getChoreTimeZone(): string | null { return timeZone; }

@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const ja: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'アドベンチャーモード',
+  'adventure.displayStyle': '子ども用画面のスタイル',
+  'adventure.animations': '完了時のアニメーション',
+  'chores.openAdventure': '{name}のアドベンチャーモードを開く',
+  'chores.openParentMode': '{name}の保護者モードを開く',
+  'adventure.dailyProgress': '今日のミッション',
+  'adventure.progressCount': '{total} 件中 {done} 件完了',
+  'adventure.starsEarned': '獲得したスター',
+  'adventure.rewardsEarned': '獲得したごほうび',
+  'adventure.allDone': 'ミッションを全部クリア！よくできました！',
+  'adventure.noMissions': 'ここには今日のミッションはありません',
+  'adventure.loading': 'ミッションを読み込み中…',
+  'adventure.saveFailed': 'ミッションを更新できませんでした。もう一度タップしてください。',
+
   // ---- common ----
   'common.save': '保存',
   'common.cancel': 'キャンセル',
@@ -560,6 +575,11 @@ export const ja: Record<TranslationKey, string> = {
   'settings.chores.title': '家事',
   'settings.chores.desc': '家事の管理と報酬の設定を行います。',
   'settings.chores.enableLabel': '家事機能を有効にする',
+  'settings.chores.shopEnabled': 'ごほうびショップを有効にする',
+  'settings.chores.shopEnabledDescription': '子どもがごほうびを見たり、残高を使ったりできます。',
+  'settings.chores.idleReturn': '操作がないときにダッシュボードに戻る',
+  'settings.chores.idleReturnDescription': '一定時間操作がない場合、アドベンチャーモードまたは保護者モードを終了します。',
+  'settings.chores.idleReturnMinutes': '操作がない時間（分）',
   'settings.chores.enableSublabel': '家事の記録と報酬を表示します',
   'settings.chores.dailyResetTimeLabel': '毎日のリセット時刻',
   'settings.chores.dailyResetTimeSublabel': '毎日の家事がリセットされる時刻',

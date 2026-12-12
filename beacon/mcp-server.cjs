@@ -27,9 +27,13 @@ const readline = require('readline');
 // Same local-day rule as src/api/date-keys.ts. That module is TypeScript; this
 // server is CommonJS, so it loads the shared .cjs implementation directly.
 const { addCalendarDays, localDayKey } = require('./src/api/local-day-key.cjs');
-const { choreDayKey, resetTimeFromSettings } = require('./src/api/chore-day.cjs');
+const { advanceStreak, choreDayKey, resetTimeFromSettings, rewindStreak } = require('./src/api/chore-day.cjs');
+const { choreIsDue } = require('./lib/chore-occurrences.cjs');
 const { applyMealMigration, mergeMealPlan, writeMealPlan } = require('./lib/meal-plan-files.cjs');
 const { migrateFamilyPins, toPublicMembers } = require('./lib/family-pins.cjs');
+const { readRewardState, projectedList, readJson, transact } = require('./lib/reward-store.cjs');
+const { walletFor, rewardCurrency, STAR_CURRENCY } = require('./lib/reward-wallet.cjs');
+const { checkOff } = require('./lib/chore-mutations.cjs');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -37,7 +41,7 @@ const { migrateFamilyPins, toPublicMembers } = require('./lib/family-pins.cjs');
 
 const SUPERVISOR_TOKEN = process.env.SUPERVISOR_TOKEN || '';
 const HA_URL = (process.env.HA_URL || 'http://supervisor/core').replace(/\/+$/, '');
-const DATA_DIR = process.env.DATA_DIR || '/data';
+const DATA_DIR = process.env.BEACON_DATA || process.env.DATA_DIR || '/data';
 
 const MCP_SERVER_INFO = {
   name: 'beacon',
@@ -173,6 +177,7 @@ function completionDayKey(completedAt, resetTime, daily) {
 }
 
 function loadJson(filename) {
+  if (filename === 'beacon_completions.json' && readRewardState(DATA_DIR)) return projectedList(DATA_DIR, filename);
   const fp = path.join(DATA_DIR, filename);
   try {
     return JSON.parse(fs.readFileSync(fp, 'utf8'));
@@ -191,6 +196,8 @@ function saveJson(filename, data) {
 
 /** Calculate a member's balance: total earned from completed chores minus payouts. */
 function calculateBalance(memberId) {
+  const state = readRewardState(DATA_DIR);
+  if (state) return walletFor(state, memberId).available * 100;
   const chores = loadJson('beacon_chores.json');
   const completions = loadJson('beacon_completions.json');
   const payouts = loadJson('beacon_payouts.json');
@@ -201,7 +208,7 @@ function calculateBalance(memberId) {
     .filter((c) => c.member_id === memberId)
     .reduce((sum, c) => {
       const chore = choreMap.get(c.chore_id);
-      return sum + (chore ? chore.value_cents || 0 : 0);
+      return sum + (c.value_at_completion_cents ?? chore?.value_cents ?? 0);
     }, 0);
 
   const paid = payouts
@@ -455,7 +462,44 @@ const TOOLS = [
 // Tool handlers
 // ---------------------------------------------------------------------------
 
+const CHORE_WRITES = new Set(['beacon_manage_chore', 'beacon_create_chore', 'beacon_update_chore', 'beacon_delete_chore', 'beacon_process_payout']);
+
 async function handleTool(name, args) {
+  if (!CHORE_WRITES.has(name)) return executeTool(name, args);
+  const result = await transact(DATA_DIR, async (state) => {
+    if (!state) return { changed: false, value: await executeTool(name, args) };
+    if (name !== 'beacon_manage_chore') {
+      return { changed: false, value: { success: false, error: 'Use verified Parent Mode for chore edits and star corrections.' } };
+    }
+    const chores = loadJson('beacon_chores.json');
+    const members = loadJson('beacon_family_members.json');
+    const memberName = String(args.member_name || '').toLowerCase();
+    const choreName = String(args.chore_name || '').toLowerCase();
+    const assigned = members.filter((member) => member.name.toLowerCase() === memberName);
+    const matching = chores.filter((chore) => chore.name.toLowerCase() === choreName);
+    if (assigned.length !== 1 || matching.length !== 1 || !matching[0].assigned_to.includes(assigned[0].id)) {
+      return { changed: false, value: { success: false, error: 'Choose an unambiguous chore and its assigned member.' } };
+    }
+    if (!['complete', 'uncomplete'].includes(args.action)) {
+      return { changed: false, value: { success: false, error: 'Unknown chore action.' } };
+    }
+    const result = checkOff(state, {
+      chores, members, settings: readJson(DATA_DIR, 'beacon-settings.json', {}),
+      choreId: matching[0].id, memberId: assigned[0].id, undo: args.action === 'uncomplete', now: new Date(), actorId: 'mcp',
+    });
+    return { changed: result.changed, value: { success: true, changed: result.changed, completion: result.completion,
+      notices: result.events.filter((event) => event.event === 'beacon_reward_goal_reached') } };
+  });
+  const { notices, ...body } = result;
+  if (SUPERVISOR_TOKEN && notices?.length) {
+    for (const notice of notices) {
+      void haRequest('POST', `/api/events/${notice.event}`, notice.data).catch(() => {});
+    }
+  }
+  return body;
+}
+
+async function executeTool(name, args) {
   switch (name) {
     // ---- Lists ----
     case 'beacon_add_list_item': {
@@ -634,52 +678,41 @@ async function handleTool(name, args) {
         };
       }
 
-      if (action === 'complete') {
-        // Enforce max_completions per period
-        if (chore.max_completions) {
-          const now = new Date();
-          const resetTime = readChoreResetTime();
-          const daily = chore.frequency === 'daily';
-          let periodStart;
-          if (daily) {
-            periodStart = choreDayKey(now, null, resetTime);
-          } else if (chore.frequency === 'weekly') {
-            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-            periodStart = localDayKey(d);
-          }
-          if (periodStart) {
-            const periodCount = completions.filter(
-              (c) =>
-                c.chore_id === chore.id &&
-                c.member_id === member.id &&
-                c.completed_at &&
-                completionDayKey(c.completed_at, resetTime, daily) >= periodStart
-            ).length;
-            if (periodCount >= chore.max_completions) {
-              return {
-                success: false,
-                error: `${member.name} has already completed "${chore.name}" ${periodCount}/${chore.max_completions} times this ${chore.frequency === 'daily' ? 'day' : 'week'}`,
-              };
-            }
-          }
-        }
+      const now = new Date();
+      const resetTime = readChoreResetTime();
+      const day = choreDayKey(now, null, resetTime);
+      const checkedToday = (entry) => entry.chore_id === chore.id && entry.member_id === member.id
+        && choreDayKey(entry.completed_at, null, resetTime) === day;
+      const streaks = loadJson('beacon_streaks.json');
+      const streakIndex = streaks.findIndex((entry) => entry.member_id === member.id);
 
+      if (action === 'complete') {
+        if (completions.some(checkedToday) || !choreIsDue(chore, member.id, completions, day, null, resetTime)) {
+          return { success: false, error: `${member.name} has already completed "${chore.name}" for its schedule.` };
+        }
         const completion = {
           chore_id: chore.id,
           member_id: member.id,
-          completed_at: new Date().toISOString(),
+          completed_at: now.toISOString(),
+          value_at_completion_cents: chore.value_cents ?? 0,
         };
         completions.push(completion);
         saveJson('beacon_completions.json', completions);
+        const streak = advanceStreak(streaks[streakIndex] ?? { member_id: member.id }, now, null, resetTime);
+        if (streakIndex < 0) streaks.push(streak);
+        else streaks[streakIndex] = streak;
+        saveJson('beacon_streaks.json', streaks);
         return { success: true, message: `${member.name} completed "${chore.name}"` };
       }
 
       if (action === 'uncomplete') {
         const before = completions.length;
-        completions = completions.filter(
-          (c) => !(c.chore_id === chore.id && c.member_id === member.id)
-        );
+        completions = completions.filter((entry) => !checkedToday(entry));
         saveJson('beacon_completions.json', completions);
+        if (before !== completions.length && streakIndex >= 0) {
+          streaks[streakIndex] = rewindStreak(streaks[streakIndex], completions, member.id, now, null, resetTime);
+          saveJson('beacon_streaks.json', streaks);
+        }
         return {
           success: true,
           message: `Uncompleted "${chore.name}" for ${member.name}`,
@@ -835,8 +868,14 @@ async function handleTool(name, args) {
 
       // Add balance info for child members
       const kidBalances = {};
+      const shop = readRewardState(DATA_DIR);
+      const currency = shop && rewardCurrency(readJson(DATA_DIR, 'beacon-settings.json', {}));
       for (const member of members) {
         if (member.role === 'child') {
+          if (shop) {
+            kidBalances[member.name] = { unit: currency === STAR_CURRENCY ? 'stars' : currency, ...walletFor(shop, member.id) };
+            continue;
+          }
           const bal = calculateBalance(member.id);
           if (bal > 0) {
             kidBalances[member.name] = { balance_cents: bal, balance_display: `$${(bal / 100).toFixed(2)}` };
@@ -849,9 +888,15 @@ async function handleTool(name, args) {
 
     case 'beacon_get_balances': {
       const members = loadJson('beacon_family_members.json');
+      const state = readRewardState(DATA_DIR);
+      const currency = state && rewardCurrency(readJson(DATA_DIR, 'beacon-settings.json', {}));
       const balances = {};
       for (const member of members) {
         if (member.role === 'child') {
+          if (state) {
+            balances[member.name] = { member_id: member.id, unit: currency === STAR_CURRENCY ? 'stars' : currency, ...walletFor(state, member.id) };
+            continue;
+          }
           const bal = calculateBalance(member.id);
           balances[member.name] = { member_id: member.id, balance_cents: bal, balance_display: `$${(bal / 100).toFixed(2)}` };
         }

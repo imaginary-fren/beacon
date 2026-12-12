@@ -118,11 +118,11 @@ export const DEMO_EVENTS: CalendarEvent[] = [
 ].sort((a, b) => a.start.localeCompare(b.start));
 
 export const DEMO_CHORES: Chore[] = [
-  { id: 'chore-bed', name: 'Make the bed', assigned_to: ['sam-rivera'], frequency: 'daily', value_cents: 50, icon: '🛏️' },
-  { id: 'chore-dog', name: 'Feed the dog', assigned_to: ['sam-rivera'], frequency: 'daily', value_cents: 100, icon: '🐕' },
-  { id: 'chore-homework', name: 'Homework', assigned_to: ['sam-rivera'], frequency: 'daily', value_cents: 0, icon: '📚' },
-  { id: 'chore-table', name: 'Set the table', assigned_to: ['riley-rivera'], frequency: 'daily', value_cents: 50, icon: '🍽️' },
-  { id: 'chore-toys', name: 'Put away toys', assigned_to: ['riley-rivera'], frequency: 'daily', value_cents: 50, icon: '🧺' },
+  { id: 'chore-bed', name: 'Make the bed', assigned_to: ['sam-rivera'], frequency: 'daily', value_cents: 50, icon: '🛏️', time_of_day: 'morning' },
+  { id: 'chore-dog', name: 'Feed the dog', assigned_to: ['sam-rivera'], frequency: 'daily', value_cents: 100, icon: '🐕', time_of_day: 'evening' },
+  { id: 'chore-homework', name: 'Homework', assigned_to: ['sam-rivera'], frequency: 'daily', value_cents: 0, icon: '📚', time_of_day: 'afternoon' },
+  { id: 'chore-table', name: 'Set the table', assigned_to: ['riley-rivera'], frequency: 'daily', value_cents: 50, icon: '🍽️', time_of_day: 'evening' },
+  { id: 'chore-toys', name: 'Put away toys', assigned_to: ['riley-rivera'], frequency: 'daily', value_cents: 50, icon: '🧺', time_of_day: 'afternoon' },
   { id: 'chore-trash', name: 'Take out trash', assigned_to: ['alex-rivera'], frequency: 'weekly', value_cents: 0, icon: '🗑️' },
   { id: 'chore-plants', name: 'Water the plants', assigned_to: ['jordan-rivera'], frequency: 'weekly', value_cents: 0, icon: '🌱' },
 ];
@@ -230,6 +230,7 @@ export const DEMO_FORECAST: ForecastDay[] = [
 
 /** Partial settings merged over the real defaults so lead times and the rest stay accurate. */
 export const DEMO_SETTINGS: Partial<BeaconSettings> = {
+  rewardShopEnabled: true,
   familyName: 'Rivera',
   themeId: 'skylight',
   autoDarkMode: false,

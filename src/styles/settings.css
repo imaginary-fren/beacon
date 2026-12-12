@@ -183,6 +183,16 @@
   background: var(--accent);
 }
 
+.settings-toggle input:focus-visible + .settings-toggle-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.settings-toggle input:disabled + .settings-toggle-track {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .settings-toggle-thumb {
   position: absolute;
   content: '';

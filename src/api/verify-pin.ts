@@ -8,18 +8,19 @@ import { getIngressBasePath } from '../utils/ha-env';
 export const VERIFY_PIN_TIMEOUT_MS = 8000;
 
 export type VerifyPinResult =
-  | { status: 'accepted'; memberId?: string }
+  | { status: 'accepted'; memberId?: string; guest?: true }
   | { status: 'rejected' }
   | { status: 'unreachable' }
   | { status: 'locked' };
 
-export async function verifyFamilyPin(pin: string, memberId?: string): Promise<VerifyPinResult> {
+export async function verifyFamilyPin(pin: string, memberId?: string, allowGuest = false): Promise<VerifyPinResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), VERIFY_PIN_TIMEOUT_MS);
   try {
     const base = getIngressBasePath();
-    const body: { pin: string; memberId?: string } = { pin };
+    const body: { pin: string; memberId?: string; allowGuest?: boolean } = { pin };
     if (memberId) body.memberId = memberId;
+    if (allowGuest) body.allowGuest = true;
     const res = await fetch(`${base}/beacon-auth/verify-pin`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -29,11 +30,12 @@ export async function verifyFamilyPin(pin: string, memberId?: string): Promise<V
     });
     if (res.status === 429) return { status: 'locked' };
     if (!res.ok) return { status: 'unreachable' };
-    const data = await res.json().catch(() => null) as { ok?: boolean; memberId?: unknown } | null;
+    const data = await res.json().catch(() => null) as { ok?: boolean; memberId?: unknown; guest?: boolean } | null;
     if (data && data.ok === true) {
       return {
         status: 'accepted',
         memberId: typeof data.memberId === 'string' ? data.memberId : undefined,
+        ...(data.guest === true && { guest: true as const }),
       };
     }
     return { status: 'rejected' };

@@ -160,6 +160,10 @@ export interface BeaconSettings {
   streakDays: number;
   currencySymbol: string;
   payoutSchedule: 'weekly' | 'monthly';
+  rewardShopEnabled: boolean;
+  profileIdleReturnEnabled: boolean;
+  profileIdleReturnMinutes: number;
+  adventureShortcutAnimations: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +171,8 @@ export interface BeaconSettings {
 // ---------------------------------------------------------------------------
 
 const STORAGE_KEY = 'beacon-settings';
+export const PROFILE_IDLE_MINUTES_MIN = 1;
+export const PROFILE_IDLE_MINUTES_MAX = 60;
 
 function buildDefaults(): BeaconSettings {
   const config = getConfig();
@@ -240,6 +246,10 @@ function buildDefaults(): BeaconSettings {
     streakDays: 7,
     currencySymbol: '$',
     payoutSchedule: 'weekly',
+    rewardShopEnabled: false,
+    profileIdleReturnEnabled: true,
+    profileIdleReturnMinutes: 5,
+    adventureShortcutAnimations: true,
   };
 }
 
@@ -324,7 +334,14 @@ function withUnstoredDefaults(
   settings: BeaconSettings,
   stored: Partial<BeaconSettings> | null | undefined,
 ): BeaconSettings {
-  return withHomeSensors(withMagicImportDefault(withVoiceButtonDefault(settings, stored), stored));
+  const minutes = settings.profileIdleReturnMinutes;
+  return {
+    ...withHomeSensors(withMagicImportDefault(withVoiceButtonDefault(settings, stored), stored)),
+    profileIdleReturnEnabled: settings.profileIdleReturnEnabled !== false,
+    adventureShortcutAnimations: settings.adventureShortcutAnimations !== false,
+    profileIdleReturnMinutes: Number.isInteger(minutes) && minutes >= PROFILE_IDLE_MINUTES_MIN && minutes <= PROFILE_IDLE_MINUTES_MAX
+      ? minutes : buildDefaults().profileIdleReturnMinutes,
+  };
 }
 
 function withNormalizedFonts(settings: BeaconSettings): BeaconSettings {
@@ -392,13 +409,20 @@ export function useSettings() {
   /** Bumped when a queued server write finishes, so a GET that overlapped it is discarded. */
   const saveEpochRef = useRef(0);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const guestPinRevision = useRef(0);
+  const savedGuestPinRevision = useRef(0);
 
   const enqueueServerSave = useCallback((snapshot: BeaconSettings, revision: number) => {
     savesInFlightRef.current += 1;
     const run = saveQueueRef.current.then(async () => {
       try {
         if (revision !== revisionRef.current) return;
-        await saveData(STORAGE_KEY, snapshot, { browserStorage: false, awaitServer: true });
+        const pinRevision = guestPinRevision.current;
+        const { guestPin, ...serverSettings } = snapshot;
+        // A settings read while locked omits the PIN. Only explicit PIN edits may replace it.
+        const serverData = pinRevision > savedGuestPinRevision.current ? { ...serverSettings, guestPin } : serverSettings;
+        await saveData(STORAGE_KEY, snapshot, { browserStorage: false, awaitServer: true, serverData });
+        savedGuestPinRevision.current = pinRevision;
         if (revision === revisionRef.current) ackedRef.current = revision;
       } finally {
         savesInFlightRef.current -= 1;
@@ -486,6 +510,7 @@ export function useSettings() {
   const updateSettings = useCallback(
     (patch: Partial<BeaconSettings>) => {
       revisionRef.current += 1;
+      if (Object.prototype.hasOwnProperty.call(patch, 'guestPin')) guestPinRevision.current = revisionRef.current;
       setSettingsState((prev) => ({ ...prev, ...patch }));
     },
     [],
@@ -494,6 +519,7 @@ export function useSettings() {
   /** Reset all settings to defaults (merged with config.yaml values). */
   const resetSettings = useCallback(() => {
     revisionRef.current += 1;
+    guestPinRevision.current = revisionRef.current;
     setSettingsState(withUnstoredDefaults(buildDefaults(), null));
   }, []);
 
@@ -508,6 +534,7 @@ export function useSettings() {
       const parsed = JSON.parse(json);
       const defaults = buildDefaults();
       revisionRef.current += 1;
+      if (parsed && Object.prototype.hasOwnProperty.call(parsed, 'guestPin')) guestPinRevision.current = revisionRef.current;
       setSettingsState(withUnstoredDefaults(withNormalizedFonts({ ...defaults, ...parsed }), parsed));
     } catch {
       // invalid JSON — do nothing

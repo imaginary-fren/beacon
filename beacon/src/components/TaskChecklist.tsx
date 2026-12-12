@@ -12,9 +12,9 @@ interface TaskChecklistProps {
   guestCheckedIds?: ReadonlySet<string>;
 }
 
-function AssigneeBadges({ chore, members }: { chore: Chore; members: FamilyMember[] }) {
-  if (!members.length || !chore.assigned_to?.length) return null;
-  const assignees = chore.assigned_to
+export function TaskAssigneeBadges({ assignedIds, members }: { assignedIds: string[]; members: FamilyMember[] }) {
+  if (!members.length || !assignedIds?.length) return null;
+  const assignees = assignedIds
     .map((id) => members.find((m) => m.id === id))
     .filter((m): m is FamilyMember => Boolean(m));
   if (assignees.length === 0) return null;
@@ -88,7 +88,7 @@ export function TaskChecklist({ chores, completedIds, onToggle, members = [], gu
             {chore.icon && <span className="task-checklist-icon">{chore.icon}</span>}
             <span className="task-checklist-name" title={chore.name}>{chore.name}</span>
           </span>
-          <AssigneeBadges chore={chore} members={members} />
+          <TaskAssigneeBadges assignedIds={chore.assigned_to} members={members} />
         </li>
       ))}
       {completed.map((chore) => (
@@ -112,7 +112,7 @@ export function TaskChecklist({ chores, completedIds, onToggle, members = [], gu
               <span className="guest-checked-label">{t('chores.checkedOffByGuest')}</span>
             )}
           </span>
-          <AssigneeBadges chore={chore} members={members} />
+          <TaskAssigneeBadges assignedIds={chore.assigned_to} members={members} />
         </li>
       ))}
     </ul>

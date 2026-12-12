@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const it: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Modalità avventura',
+  'adventure.displayStyle': 'Stile della schermata bambini',
+  'adventure.animations': 'Animazioni di completamento',
+  'chores.openAdventure': 'Apri la modalità avventura di {name}',
+  'chores.openParentMode': 'Apri la modalità genitore di {name}',
+  'adventure.dailyProgress': 'Missioni di oggi',
+  'adventure.progressCount': '{done} di {total} completate',
+  'adventure.starsEarned': 'Stelle guadagnate',
+  'adventure.rewardsEarned': 'Ricompense guadagnate',
+  'adventure.allDone': 'Tutte le missioni sono completate. Ottimo lavoro!',
+  'adventure.noMissions': 'Qui non ci sono missioni oggi',
+  'adventure.loading': 'Caricamento delle missioni…',
+  'adventure.saveFailed': 'La missione non è stata aggiornata. Toccala di nuovo per riprovare.',
+
   // ---- common ----
   'common.save': 'Salva',
   'common.cancel': 'Annulla',
@@ -560,6 +575,11 @@ export const it: Record<TranslationKey, string> = {
   'settings.chores.title': 'Faccende',
   'settings.chores.desc': 'Gestisci il monitoraggio delle faccende e le impostazioni dei premi.',
   'settings.chores.enableLabel': 'Attiva faccende',
+  'settings.chores.shopEnabled': 'Attiva il negozio dei premi',
+  'settings.chores.shopEnabledDescription': 'Consente ai bambini di vedere i premi e spendere il saldo.',
+  'settings.chores.idleReturn': 'Torna alla bacheca dopo un periodo di inattività',
+  'settings.chores.idleReturnDescription': 'Esce dalla modalità avventura o genitore dopo un periodo di inattività.',
+  'settings.chores.idleReturnMinutes': 'Tempo di inattività (minuti)',
   'settings.chores.enableSublabel': 'Mostra il monitoraggio delle faccende e i premi',
   'settings.chores.dailyResetTimeLabel': 'Orario di reset giornaliero',
   'settings.chores.dailyResetTimeSublabel': 'Quando si azzerano le faccende giornaliere',

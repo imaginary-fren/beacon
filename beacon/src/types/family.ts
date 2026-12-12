@@ -32,8 +32,11 @@ export interface Chore {
   name: string;
   assigned_to: string[]; // member IDs
   frequency: 'daily' | 'weekly' | 'once';
+  max_completions?: number;
   value_cents: number;
   icon?: string; // emoji
+  /** Chore board group. Chores without this field appear under Morning. */
+  time_of_day?: Routine['time_of_day'];
 }
 
 /**
@@ -61,6 +64,7 @@ export interface ChoreCompletion {
   member_id: string;
   completed_at: string; // ISO date string for serialization
   verified_by?: string; // member ID of verifying parent
+  value_at_completion_cents?: number;
   /**
    * Who checked the chore off when it was not a family member on this screen.
    * Omitted for ordinary check-offs so existing completion records stay valid.
@@ -78,14 +82,26 @@ export interface Streak {
    * Older rows omit it and are not backfilled.
    */
   last_chore_day?: string;
+  previous_run?: Pick<Streak, 'current' | 'longest' | 'last_completed' | 'last_chore_day'>;
 }
+
+export const ROUTINE_PERIODS = ['morning', 'afternoon', 'evening'] as const;
 
 export interface Routine {
   id: string;
   name: string;
   member_id: string;
   tasks: RoutineTask[];
-  time_of_day: 'morning' | 'afternoon' | 'evening';
+  time_of_day: (typeof ROUTINE_PERIODS)[number];
+}
+
+export function groupChoresByPeriod(chores: readonly Chore[]): Record<Routine['time_of_day'], Chore[]> {
+  const grouped: Record<Routine['time_of_day'], Chore[]> = { morning: [], afternoon: [], evening: [] };
+  for (const chore of chores) {
+    const period = chore.time_of_day;
+    grouped[period === 'afternoon' || period === 'evening' ? period : 'morning'].push(chore);
+  }
+  return grouped;
 }
 
 export interface RoutineTask {

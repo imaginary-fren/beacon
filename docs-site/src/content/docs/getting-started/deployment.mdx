@@ -115,6 +115,24 @@ docker run -d --name beacon -p 3000:3000 \
   beacon
 ```
 
+### Reward Shop upgrades and rollback
+
+Build the image from the fork, then try it with a disposable local volume. Keep the host binding on localhost for this check.
+
+```bash
+docker build -t beacon:reward-shop .
+docker volume create beacon-reward-shop-test
+docker run --rm --name beacon-reward-shop-test \
+  -p 127.0.0.1:3300:3000 \
+  -v beacon-reward-shop-test:/data beacon:reward-shop
+```
+
+Pair a browser with the temporary container, create fictional profiles, and enable the Shop. Request a reward, restart the temporary container with the same test volume, and check that the reservation is still there. The image installs Alpine's [flock package](https://pkgs.alpinelinux.org/package/v3.21/main/x86_64/flock) for cross-process data locking.
+
+Before upgrading an existing installation, stop Beacon and any separate Beacon MCP process and back up the entire current `/data` volume. Keep the previous image tag. Use the new tag in the existing Compose service with the same `/data` mount and existing server-side environment configuration. A plain standalone container can leave Home Assistant variables unset.
+
+To roll back to an image that predates the Shop, stop the new container, back up its latest volume separately, and restore the pre-upgrade backup into a separate volume. Point the old image at that restored volume. Old images read the legacy files and cannot write to the managed snapshot. Preserve the newer backup so you can return to the Shop with its transaction history.
+
 ### Advanced: URL overrides
 
 `HA_API_BASE_OVERRIDE` and `HA_WS_URL_OVERRIDE` still work, and they take precedence over the URLs Beacon would build from `HA_URL`. Set them if you need the REST or websocket address to be something other than that built URL. The override values are used as given, including a trailing slash.

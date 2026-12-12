@@ -1,8 +1,6 @@
-import { Routine } from '../../types/family';
+import { ROUTINE_PERIODS, type Routine } from '../../types/family';
 
-export type TimeOfDay = 'morning' | 'afternoon' | 'evening';
-
-const ORDER: TimeOfDay[] = ['morning', 'afternoon', 'evening'];
+export type TimeOfDay = Routine['time_of_day'];
 
 /** morning < 12:00, afternoon 12:00–16:59, evening >= 17:00 (local time) */
 export function getTimeOfDay(date: Date): TimeOfDay {
@@ -32,14 +30,14 @@ const PREVIEW_LABELS: Record<TimeOfDay, string> = {
  */
 export function pickRoutine(routines: Routine[], now: Date): RoutinePick | null {
   if (routines.length === 0) return null;
-  const startIdx = ORDER.indexOf(getTimeOfDay(now));
-  for (let offset = 0; offset < ORDER.length; offset++) {
-    const idx = (startIdx + offset) % ORDER.length;
-    const period = ORDER[idx];
+  const startIdx = ROUTINE_PERIODS.indexOf(getTimeOfDay(now));
+  for (let offset = 0; offset < ROUTINE_PERIODS.length; offset++) {
+    const idx = (startIdx + offset) % ROUTINE_PERIODS.length;
+    const period = ROUTINE_PERIODS[idx];
     const routine = routines.find((r) => r.time_of_day === period);
     if (!routine) continue;
     const isCurrent = offset === 0;
-    const wrapped = startIdx + offset >= ORDER.length;
+    const wrapped = startIdx + offset >= ROUTINE_PERIODS.length;
     const label = isCurrent
       ? ''
       : wrapped

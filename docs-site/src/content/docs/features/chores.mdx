@@ -42,8 +42,12 @@ Set a dollar value for the chore. The default is $1.00. Use the step control (in
 | Option | Description |
 |--------|-------------|
 | **Daily** | Must be completed every day |
-| **Weekly** | Must be completed once per week |
-| **One-time** | Only needs to be done once, then disappears |
+| **Weekly** | Remains available until its weekly check-off limit is met. Set **Check-offs per week** from 1 to 7. The week starts on Sunday at the daily reset time. |
+| **One-time** | Appears once and stays visible through that chore day for undo. Parents can find it later under **Completed scheduled chores**. |
+
+### Time of Day
+
+Choose Morning, Afternoon or Evening to group this chore on the Chores board and in [Adventure Mode](/docs/features/kid-display/#adventure-mode). Chores with no time of day appear under Morning.
 
 ### Assign To
 Select one or more family members. Tap a member's name to toggle them on/off. Selected members show a colored border. At least one member must be assigned (the Add Chore button is disabled otherwise).
@@ -54,30 +58,21 @@ Select one or more family members. Tap a member's name to toggle them on/off. Se
 
 ## Chore display
 
-Chores are grouped by family member in the Chores panel. Each member group shows:
+The Chores board gives each family member a column with their avatar, name, streak, daily progress, and rewards earned for the current payout period. The board stacks those columns on smaller screens.
 
-1. **Member header**: Avatar, name, and streak badge
-2. **Progress bar**: Shows completed/total chores for today, colored with the member's color
-3. **Chore cards**: One card per assigned chore
-
-Each chore card displays:
-- The member's avatar (left side)
-- The chore icon and name
-- The dollar value (if > $0)
-- A checkbox (right side) — checked if completed today
+Assigned chores appear under **Morning**, **Afternoon**, or **Evening**. Each row shows the chore icon, name, reward, and completion indicator. Chores awaiting an assignment appear under **Open Chores**.
 
 ---
 
 ## Completing chores
 
-1. Tap the **checkbox** on a chore card
-2. The checkbox animates with a bounce effect
-3. The chore card dims to indicate completion
-4. The progress bar updates
+Tap the chore row to check it off. A green check and a line through the chore name show that it’s complete. Progress and rewards update after the check-off.
 
 ### Undoing a completion
 
-Tap the checkbox again to undo. The completion is removed and the chore returns to its incomplete state.
+Tap the row again to undo the check-off.
+
+Undoing the last check-off of the chore day restores the preceding streak. Saving a chore waits for the server to confirm it. If another parent edited the chore in the meantime, Beacon keeps the form open and prompts you to review the latest version.
 
 ### Guest check-offs
 

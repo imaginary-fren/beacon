@@ -31,6 +31,7 @@ interface HiddenCornerGestureProps {
   onGrantedChange: (granted: boolean) => void;
   /** Empty means guest mode cannot be started from this gesture. */
   guestPin?: string;
+  serverGuestConfigured?: boolean;
   guestActive?: boolean;
   onEnterGuest?: () => void;
   onExitGuest?: () => void;
@@ -50,6 +51,7 @@ export const HiddenCornerGesture = forwardRef<HiddenCornerGestureHandle, HiddenC
     members,
     onGrantedChange,
     guestPin = '',
+    serverGuestConfigured = false,
     guestActive = false,
     onEnterGuest,
     onExitGuest,
@@ -67,7 +69,7 @@ export const HiddenCornerGesture = forwardRef<HiddenCornerGestureHandle, HiddenC
     const cancelRef = useRef<HTMLButtonElement>(null);
 
     const familyConfigured = familyPinConfigured(members);
-    const guestConfigured = guestPinConfigured(guestPin);
+    const guestConfigured = serverGuestConfigured || guestPinConfigured(guestPin);
     const exitWithoutPin = guestExitWithoutPin({
       guestActive,
       familyPinConfigured: familyConfigured,
@@ -271,14 +273,21 @@ export const HiddenCornerGesture = forwardRef<HiddenCornerGestureHandle, HiddenC
       const entered = normalizePin(pin);
       const guest = normalizePin(guestPinRef.current);
       const guestOk = guestPinConfigured(guestPinRef.current) && entered.length > 0 && entered === guest;
-      const needsServer = familyPinConfigured(membersRef.current) && !guestOk;
+      const allowGuest = serverGuestConfigured && !guestActiveRef.current;
+      const needsServer = allowGuest || (familyPinConfigured(membersRef.current) && !guestOk);
       if (!needsServer) {
         applyOutcome(pin, false);
         return;
       }
-      void verifyFamilyPin(pin).then((result) => {
+      const verification = allowGuest ? verifyFamilyPin(pin, undefined, true) : verifyFamilyPin(pin);
+      void verification.then((result) => {
         if (result.status === 'unreachable') {
           reduce({ type: 'submit-pin', now: Date.now(), accepted: false, unreachable: true });
+          return;
+        }
+        if (result.status === 'accepted' && result.guest) {
+          onEnterGuestRef.current?.();
+          reduce({ type: 'cancel' });
           return;
         }
         applyOutcome(pin, result.status === 'accepted');

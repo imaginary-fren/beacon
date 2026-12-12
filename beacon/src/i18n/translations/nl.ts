@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const nl: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Avonturenmodus',
+  'adventure.displayStyle': 'Stijl van het kinderscherm',
+  'adventure.animations': 'Animaties bij voltooien',
+  'chores.openAdventure': 'Avonturenmodus voor {name} openen',
+  'chores.openParentMode': 'Oudermodus voor {name} openen',
+  'adventure.dailyProgress': 'Missies van vandaag',
+  'adventure.progressCount': '{done} van {total} voltooid',
+  'adventure.starsEarned': 'Verdiende sterren',
+  'adventure.rewardsEarned': 'Verdiende beloningen',
+  'adventure.allDone': 'Alle missies voltooid. Goed gedaan!',
+  'adventure.noMissions': 'Hier zijn vandaag geen missies',
+  'adventure.loading': 'Missies laden…',
+  'adventure.saveFailed': 'De missie is niet bijgewerkt. Tik er opnieuw op om het nog eens te proberen.',
+
   // ---- common ----
   'common.save': 'Opslaan',
   'common.cancel': 'Annuleren',
@@ -560,6 +575,11 @@ export const nl: Record<TranslationKey, string> = {
   'settings.chores.title': 'Klusjes',
   'settings.chores.desc': 'Beheer het bijhouden van klusjes en beloningsinstellingen.',
   'settings.chores.enableLabel': 'Klusjes inschakelen',
+  'settings.chores.shopEnabled': 'Beloningswinkel inschakelen',
+  'settings.chores.shopEnabledDescription': 'Kinderen kunnen beloningen bekijken en hun saldo uitgeven.',
+  'settings.chores.idleReturn': 'Bij inactiviteit terug naar het dashboard',
+  'settings.chores.idleReturnDescription': 'Verlaat de avonturen- of oudermodus na een periode van inactiviteit.',
+  'settings.chores.idleReturnMinutes': 'Time-out bij inactiviteit (minuten)',
   'settings.chores.enableSublabel': 'Toont het bijhouden van klusjes en beloningen',
   'settings.chores.dailyResetTimeLabel': 'Dagelijkse reset-tijd',
   'settings.chores.dailyResetTimeSublabel': 'Wanneer dagelijkse klusjes resetten',

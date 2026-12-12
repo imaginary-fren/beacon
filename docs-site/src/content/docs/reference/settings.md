@@ -108,6 +108,10 @@ Generated from `src/hooks/useSettings.ts`, the English UI strings, and the Home 
 | `streakDays` | Streak Duration | `number` | 7 days | Days needed to maintain a streak |
 | `currencySymbol` | Currency Symbol | `string` | $ | Symbol shown beside chore rewards. |
 | `payoutSchedule` | Payout Schedule | `'weekly' / 'monthly'` | weekly | How often chore earnings are totaled. |
+| `rewardShopEnabled` | Enable Reward Shop | `boolean` | false | Let children browse rewards and spend their balance. |
+| `profileIdleReturnEnabled` | Return to dashboard when idle | `boolean` | true | Return from Adventure Mode or Parent Mode after a period of inactivity. |
+| `profileIdleReturnMinutes` | Idle timeout (minutes) | `number` | 5 minutes | Minutes of inactivity before returning to the dashboard. Choose a value from 1 to 60. |
+| `adventureShortcutAnimations` | Completion animations | `boolean` | true | Play animations when a child opens Adventure Mode from Chores. |
 
 ## Family member fields
 

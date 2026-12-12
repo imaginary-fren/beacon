@@ -24,13 +24,13 @@ import {
   AVATAR_CATEGORIES,
   Routine,
 } from '../types/family';
-import type { BeaconSettings } from '../hooks/useSettings';
+import { PROFILE_IDLE_MINUTES_MIN, PROFILE_IDLE_MINUTES_MAX, type BeaconSettings } from '../hooks/useSettings';
 import type { FontApplyStatus } from '../hooks/useAppliedFonts';
 import { FontSettings } from './FontSettings';
 import { getConfig } from '../config';
 import { isAddOn } from '../utils/ha-env';
 import { HomeSensorsSettings } from './HomeSensorsSettings';
-import { buildFocusUrl } from '../focus';
+import { buildFocusUrl, type FocusDisplay } from '../focus';
 import { useRoutines } from '../hooks/useRoutines';
 import { resolveCalendarColor, CALENDAR_COLOR_PRESETS } from '../types';
 import { useTranslation, type TranslationKey } from '../i18n';
@@ -43,6 +43,8 @@ import { guestPinProblem } from '../display/guest-mode';
 import { familyPinConfigured, normalizePin } from '../display/hidden-gesture';
 import { verifyFamilyPin } from '../api/verify-pin';
 import { PairedDevicesSettings } from './PairedDevicesSettings';
+import { RewardShopAdmin } from './rewards/RewardShopAdmin';
+import { SettingsToggle as Toggle } from './SettingsToggle';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -78,7 +80,9 @@ interface SettingsViewProps {
   // Calendars
   calendars: Array<{ id: string; name: string; color?: string }>;
   // Kid Display
-  onEnterFocusMode: (memberId: string) => void;
+  onEnterFocusMode: (display: FocusDisplay) => void;
+  rewardRequestToReview?: string;
+  openParentMode?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -100,29 +104,6 @@ const NAV_ITEMS: Array<{ id: SettingsSection; labelKey: TranslationKey; icon: Re
 // ---------------------------------------------------------------------------
 // Reusable sub-components
 // ---------------------------------------------------------------------------
-
-function Toggle({
-  checked,
-  onChange,
-  disabled = false,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className="settings-toggle">
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span className="settings-toggle-track" />
-      <span className="settings-toggle-thumb" />
-    </label>
-  );
-}
 
 function Segment<T extends string>({
   value,
@@ -232,15 +213,21 @@ export function SettingsView({
   haUrl,
   calendars,
   onEnterFocusMode,
+  rewardRequestToReview,
+  openParentMode,
 }: SettingsViewProps) {
   const { t } = useTranslation();
   const { setTheme: applyTheme } = useTheme();
-  const [activeSection, setActiveSection] = useState<SettingsSection>(() => demoSettingsSection('general'));
+  const [activeSection, setActiveSection] = useState<SettingsSection>(() =>
+    openParentMode || rewardRequestToReview ? 'chores' : demoSettingsSection('general'));
   const [editingMember, setEditingMember] = useState<string | null>(null);
   const [memberForm, setMemberForm] = useState<MemberForm>(EMPTY_FORM);
   const [memberFormMode, setMemberFormMode] = useState<'list' | 'add' | 'edit'>('list');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [kidDisplayMemberId, setKidDisplayMemberId] = useState('');
+  const [adventure, setAdventure] = useState(false);
+  const [completionAnimations, setCompletionAnimations] = useState(true);
+  const kidDisplay = { memberId: kidDisplayMemberId, adventure, completionAnimations };
   const [copiedFocusUrl, setCopiedFocusUrl] = useState(false);
   const [colorEditId, setColorEditId] = useState<string | null>(null);
   const [guestPinDraft, setGuestPinDraft] = useState(settings.guestPin);
@@ -1985,10 +1972,11 @@ export function SettingsView({
       <div className="settings-group">
         <div className="settings-row">
           <div>
-            <div className="settings-row-label">{t('settings.display.familyMemberLabel')}</div>
+            <label htmlFor="kid-display-member" className="settings-row-label">{t('settings.display.familyMemberLabel')}</label>
             <div className="settings-row-sublabel">{t('settings.display.familyMemberSublabel')}</div>
           </div>
           <select
+            id="kid-display-member"
             className="settings-select"
             value={kidDisplayMemberId}
             onChange={(e) => {
@@ -2007,6 +1995,34 @@ export function SettingsView({
         {kidDisplayMemberId && (
           <>
             <div className="settings-row">
+              <label htmlFor="kid-display-style" className="settings-row-label">{t('adventure.displayStyle')}</label>
+              <select
+                id="kid-display-style"
+                className="settings-select"
+                value={adventure ? 'adventure' : 'classic'}
+                onChange={(e) => {
+                  setAdventure(e.target.value === 'adventure');
+                  setCopiedFocusUrl(false);
+                }}
+              >
+                <option value="classic">{t('settings.display.kidDisplayTitle')}</option>
+                <option value="adventure">{t('adventure.title')}</option>
+              </select>
+            </div>
+            {adventure && (
+              <div className="settings-row">
+                <label htmlFor="adventure-animations" className="settings-row-label">{t('adventure.animations')}</label>
+                <Toggle
+                  id="adventure-animations"
+                  checked={completionAnimations}
+                  onChange={(enabled) => {
+                    setCompletionAnimations(enabled);
+                    setCopiedFocusUrl(false);
+                  }}
+                />
+              </div>
+            )}
+            <div className="settings-row">
               <div>
                 <div className="settings-row-label">{t('settings.display.useOnDeviceLabel')}</div>
                 <div className="settings-row-sublabel">
@@ -2016,7 +2032,7 @@ export function SettingsView({
               <button
                 type="button"
                 className="settings-btn settings-btn--primary"
-                onClick={() => onEnterFocusMode(kidDisplayMemberId)}
+                onClick={() => onEnterFocusMode(kidDisplay)}
               >
                 {t('common.start')}
               </button>
@@ -2032,7 +2048,7 @@ export function SettingsView({
                 type="button"
                 className="settings-btn"
                 onClick={() => {
-                  const url = buildFocusUrl(kidDisplayMemberId);
+                  const url = buildFocusUrl(kidDisplay);
                   if (!navigator.clipboard) {
                     window.prompt(t('settings.display.copyUrlPrompt'), url);
                     return;
@@ -2059,6 +2075,58 @@ export function SettingsView({
     <>
       <h2 className="settings-section-title">{t('settings.chores.title')}</h2>
       <p className="settings-section-desc">{t('settings.chores.desc')}</p>
+      <RewardShopAdmin
+        members={members}
+        currencySymbol={settings.currencySymbol}
+        requestToReview={rewardRequestToReview}
+        initiallyOpen={openParentMode}
+        demoShopEnabled={import.meta.env.VITE_DEMO === 'true' ? settings.rewardShopEnabled : undefined}
+        onDemoShopChange={(rewardShopEnabled) => onUpdateSettings({ rewardShopEnabled })}
+      />
+
+      <div className="settings-group">
+        <div className="settings-row">
+          <div>
+            <label htmlFor="adventure-shortcut-animations" className="settings-row-label">{t('adventure.animations')}</label>
+            <div className="settings-row-sublabel">Play animations when a child opens Adventure Mode from Chores.</div>
+          </div>
+          <Toggle id="adventure-shortcut-animations" checked={settings.adventureShortcutAnimations}
+            onChange={(adventureShortcutAnimations) => onUpdateSettings({ adventureShortcutAnimations })} />
+        </div>
+        <div className="settings-row">
+          <div>
+            <label htmlFor="profile-idle-return" className="settings-row-label">{t('settings.chores.idleReturn')}</label>
+            <div className="settings-row-sublabel">{t('settings.chores.idleReturnDescription')}</div>
+          </div>
+          <Toggle id="profile-idle-return" checked={settings.profileIdleReturnEnabled}
+            onChange={(profileIdleReturnEnabled) => onUpdateSettings({ profileIdleReturnEnabled })} />
+        </div>
+        {settings.profileIdleReturnEnabled && (
+          <div className="settings-row">
+            <label htmlFor="profile-idle-minutes" className="settings-row-label">{t('settings.chores.idleReturnMinutes')}</label>
+            <input
+              key={settings.profileIdleReturnMinutes}
+              id="profile-idle-minutes"
+              className="settings-input"
+              type="number"
+              inputMode="numeric"
+              min={PROFILE_IDLE_MINUTES_MIN}
+              max={PROFILE_IDLE_MINUTES_MAX}
+              step={1}
+              required
+              defaultValue={settings.profileIdleReturnMinutes}
+              onBlur={({ currentTarget: input }) => {
+                if (input.validity.valid && input.valueAsNumber !== settings.profileIdleReturnMinutes) {
+                  onUpdateSettings({ profileIdleReturnMinutes: input.valueAsNumber });
+                } else {
+                  input.value = String(settings.profileIdleReturnMinutes);
+                }
+              }}
+              onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+            />
+          </div>
+        )}
+      </div>
 
       <div className="settings-group">
         <div className="settings-row">

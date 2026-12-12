@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const ko: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': '모험 모드',
+  'adventure.displayStyle': '어린이 화면 스타일',
+  'adventure.animations': '완료 애니메이션',
+  'chores.openAdventure': '{name}의 모험 모드 열기',
+  'chores.openParentMode': '{name}의 보호자 모드 열기',
+  'adventure.dailyProgress': '오늘의 미션',
+  'adventure.progressCount': '{total}개 중 {done}개 완료',
+  'adventure.starsEarned': '획득한 별',
+  'adventure.rewardsEarned': '획득한 보상',
+  'adventure.allDone': '모든 미션 완료. 정말 잘했어요!',
+  'adventure.noMissions': '이 시간대에는 오늘 미션이 없어요',
+  'adventure.loading': '미션을 불러오는 중…',
+  'adventure.saveFailed': '미션이 업데이트되지 않았어요. 다시 눌러 주세요.',
+
   // ---- common ----
   'common.save': '저장',
   'common.cancel': '취소',
@@ -560,6 +575,11 @@ export const ko: Record<TranslationKey, string> = {
   'settings.chores.title': '집안일',
   'settings.chores.desc': '집안일 추적과 보상 설정을 관리합니다.',
   'settings.chores.enableLabel': '집안일 활성화',
+  'settings.chores.shopEnabled': '보상 상점 활성화',
+  'settings.chores.shopEnabledDescription': '자녀가 보상을 둘러보고 잔액을 사용할 수 있습니다.',
+  'settings.chores.idleReturn': '사용하지 않을 때 대시보드로 돌아가기',
+  'settings.chores.idleReturnDescription': '일정 시간 동안 사용하지 않으면 모험 모드나 보호자 모드를 종료합니다.',
+  'settings.chores.idleReturnMinutes': '대기 시간(분)',
   'settings.chores.enableSublabel': '집안일 추적과 보상을 표시합니다',
   'settings.chores.dailyResetTimeLabel': '매일 초기화 시간',
   'settings.chores.dailyResetTimeSublabel': '매일 집안일이 초기화되는 시간',

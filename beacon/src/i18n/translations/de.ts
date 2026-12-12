@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const de: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Abenteuermodus',
+  'adventure.displayStyle': 'Ansicht für Kinder',
+  'adventure.animations': 'Animationen beim Abschließen',
+  'chores.openAdventure': 'Abenteuermodus für {name} öffnen',
+  'chores.openParentMode': 'Elternmodus für {name} öffnen',
+  'adventure.dailyProgress': 'Heutige Missionen',
+  'adventure.progressCount': '{done} von {total} erledigt',
+  'adventure.starsEarned': 'Verdiente Sterne',
+  'adventure.rewardsEarned': 'Verdiente Belohnungen',
+  'adventure.allDone': 'Alle Missionen geschafft. Gut gemacht!',
+  'adventure.noMissions': 'Heute keine Missionen',
+  'adventure.loading': 'Missionen werden geladen…',
+  'adventure.saveFailed': 'Die Mission wurde nicht aktualisiert. Tippe erneut darauf.',
+
   // ---- common ----
   'common.save': 'Speichern',
   'common.cancel': 'Abbrechen',
@@ -560,6 +575,11 @@ export const de: Record<TranslationKey, string> = {
   'settings.chores.title': 'Aufgaben',
   'settings.chores.desc': 'Aufgabenverfolgung und Belohnungseinstellungen verwalten.',
   'settings.chores.enableLabel': 'Aufgaben aktivieren',
+  'settings.chores.shopEnabled': 'Belohnungsshop aktivieren',
+  'settings.chores.shopEnabledDescription': 'Kinder können Belohnungen ansehen und ihr Guthaben ausgeben.',
+  'settings.chores.idleReturn': 'Bei Inaktivität zum Dashboard zurückkehren',
+  'settings.chores.idleReturnDescription': 'Nach einer Zeit ohne Aktivität den Abenteuer- oder Elternmodus verlassen.',
+  'settings.chores.idleReturnMinutes': 'Inaktivitätsdauer (Minuten)',
   'settings.chores.enableSublabel': 'Zeigt Aufgabenverfolgung und Belohnungen an',
   'settings.chores.dailyResetTimeLabel': 'Tägliche Rücksetzzeit',
   'settings.chores.dailyResetTimeSublabel': 'Wann tägliche Aufgaben zurückgesetzt werden',

@@ -18,6 +18,15 @@ export function advanceStreak<T extends {
 
 export function normalizeResetTime(resetTime?: string | null): string;
 
+export function rewindStreak(
+  streak: import('../types/family').Streak,
+  completions: readonly import('../types/family').ChoreCompletion[],
+  memberId: string,
+  now?: string | number | Date | null,
+  timeZone?: string | null,
+  resetTime?: string | null,
+): import('../types/family').Streak;
+
 export function resetTimeFromSettings(settings: unknown): string | null;
 
 export function readStoredResetTime(dataDir: string): Promise<string | null>;

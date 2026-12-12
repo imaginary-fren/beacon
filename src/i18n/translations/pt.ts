@@ -1,6 +1,21 @@
 import type { TranslationKey } from './en';
 
 export const pt: Record<TranslationKey, string> = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Modo aventura',
+  'adventure.displayStyle': 'Estilo da tela infantil',
+  'adventure.animations': 'Animações de conclusão',
+  'chores.openAdventure': 'Abrir o modo aventura de {name}',
+  'chores.openParentMode': 'Abrir o modo parental de {name}',
+  'adventure.dailyProgress': 'Missões de hoje',
+  'adventure.progressCount': '{done} de {total} concluídas',
+  'adventure.starsEarned': 'Estrelas ganhas',
+  'adventure.rewardsEarned': 'Recompensas ganhas',
+  'adventure.allDone': 'Todas as missões concluídas. Muito bem!',
+  'adventure.noMissions': 'Nenhuma missão aqui hoje',
+  'adventure.loading': 'Carregando missões…',
+  'adventure.saveFailed': 'A missão não foi atualizada. Toque nela de novo para tentar novamente.',
+
   // ---- common ----
   'common.save': 'Guardar',
   'common.cancel': 'Cancelar',
@@ -560,6 +575,11 @@ export const pt: Record<TranslationKey, string> = {
   'settings.chores.title': 'Tarefas',
   'settings.chores.desc': 'Faça a gestão do registo de tarefas e das definições de recompensas.',
   'settings.chores.enableLabel': 'Ativar tarefas',
+  'settings.chores.shopEnabled': 'Ativar a loja de recompensas',
+  'settings.chores.shopEnabledDescription': 'Permite que as crianças vejam as recompensas e gastem o saldo.',
+  'settings.chores.idleReturn': 'Voltar ao painel após um período de inatividade',
+  'settings.chores.idleReturnDescription': 'Sai do modo aventura ou do modo parental após um período de inatividade.',
+  'settings.chores.idleReturnMinutes': 'Tempo de inatividade (minutos)',
   'settings.chores.enableSublabel': 'Mostra o registo de tarefas e recompensas',
   'settings.chores.dailyResetTimeLabel': 'Hora de reinício diário',
   'settings.chores.dailyResetTimeSublabel': 'Quando as tarefas diárias reiniciam',

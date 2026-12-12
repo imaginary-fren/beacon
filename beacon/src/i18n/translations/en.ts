@@ -6,6 +6,19 @@
  * Keys use `{placeholder}` for interpolated values (see `src/i18n/index.tsx`).
  */
 export const en = {
+  // ---- Adventure Mode ----
+  'adventure.title': 'Adventure Mode',
+  'adventure.displayStyle': 'Kid Display style',
+  'adventure.animations': 'Completion animations',
+  'adventure.dailyProgress': 'Today’s missions',
+  'adventure.progressCount': '{done} of {total} complete',
+  'adventure.starsEarned': 'Stars earned',
+  'adventure.rewardsEarned': 'Rewards earned',
+  'adventure.allDone': 'All missions complete. Great job!',
+  'adventure.noMissions': 'No missions here today',
+  'adventure.loading': 'Loading missions…',
+  'adventure.saveFailed': 'The mission didn’t update. Tap it again to retry.',
+
   // ---- common ----
   'common.save': 'Save',
   'common.cancel': 'Cancel',
@@ -567,6 +580,11 @@ export const en = {
   'settings.chores.title': 'Chores',
   'settings.chores.desc': 'Manage chore tracking and reward settings.',
   'settings.chores.enableLabel': 'Enable Chores',
+  'settings.chores.shopEnabled': 'Enable Reward Shop',
+  'settings.chores.shopEnabledDescription': 'Let children browse rewards and spend their balance.',
+  'settings.chores.idleReturn': 'Return to dashboard when idle',
+  'settings.chores.idleReturnDescription': 'Return from Adventure Mode or Parent Mode after a period of inactivity.',
+  'settings.chores.idleReturnMinutes': 'Idle timeout (minutes)',
   'settings.chores.enableSublabel': 'Show chore tracking and rewards',
   'settings.chores.dailyResetTimeLabel': 'Daily Reset Time',
   'settings.chores.dailyResetTimeSublabel': 'When daily chores reset',
@@ -713,6 +731,8 @@ export const en = {
   'chores.noChoresAssigned': 'No chores assigned',
   'chores.checkedOffByGuest': 'Checked off by Guest',
   'chores.addChoreFor': 'Add chore for {name}',
+  'chores.openAdventure': 'Open Adventure Mode for {name}',
+  'chores.openParentMode': 'Open Parent Mode for {name}',
   'chores.saveChanges': 'Save Changes',
 
   // ---- leaderboard ----

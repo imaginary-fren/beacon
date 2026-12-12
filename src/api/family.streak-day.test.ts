@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./chore-bridge', () => ({

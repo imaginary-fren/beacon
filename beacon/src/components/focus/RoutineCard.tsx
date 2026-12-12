@@ -8,11 +8,12 @@ interface RoutineCardProps {
   label: string;
   /** future-period previews render read-only */
   interactive: boolean;
+  completionAnimations?: boolean;
   isTaskCompleted: (taskId: string) => boolean;
   onToggleTask: (taskId: string) => void;
 }
 
-export function RoutineCard({ routine, label, interactive, isTaskCompleted, onToggleTask }: RoutineCardProps) {
+export function RoutineCard({ routine, label, interactive, completionAnimations = true, isTaskCompleted, onToggleTask }: RoutineCardProps) {
   const [animatingId, setAnimatingId] = useState<string | null>(null);
   const tasks = [...routine.tasks].sort((a, b) => a.order - b.order);
   const doneCount = tasks.filter((t) => isTaskCompleted(t.id)).length;
@@ -20,8 +21,10 @@ export function RoutineCard({ routine, label, interactive, isTaskCompleted, onTo
   const handleToggle = (taskId: string) => {
     if (!interactive) return;
     if (!isTaskCompleted(taskId)) {
-      setAnimatingId(taskId);
-      setTimeout(() => setAnimatingId(null), 400);
+      if (completionAnimations) {
+        setAnimatingId(taskId);
+        setTimeout(() => setAnimatingId(null), 400);
+      }
       hapticMedium();
       if (doneCount === tasks.length - 1) hapticSuccess();
     }

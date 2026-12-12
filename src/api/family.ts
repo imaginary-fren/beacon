@@ -9,6 +9,9 @@ import {
   memberCreditedForCompletion,
 } from '../types/family';
 import { loadData, loadDataSync, saveData } from './beacon-store';
+import { editServerChore, managedCheckOff } from './reward-shop';
+import { choreIsDue } from '../../lib/chore-occurrences.cjs';
+import { rewindStreak } from './chore-day.cjs';
 import { advanceStreak, choreDayKey, localDayKey } from './date-keys';
 import { applyPrivilegeDecision, publishChoreEvents } from './chore-bridge';
 import {
@@ -56,6 +59,15 @@ function choreToday(resetTime?: string | null): string {
 
 function completedOnChoreDay(completedAt: string, today: string, resetTime?: string | null): boolean {
   return choreDayKey(completedAt, null, resetTime) === today;
+}
+
+export function completionsForChoreDay(
+  completions: readonly ChoreCompletion[],
+  day: string,
+  resetTime?: string | null,
+  timeZone?: string | null,
+): ChoreCompletion[] {
+  return completions.filter((completion) => choreDayKey(completion.completed_at, timeZone, resetTime) === day);
 }
 
 /**
@@ -117,28 +129,56 @@ export class FamilyStore {
   }
 
   async addChore(chore: Omit<Chore, 'id'>): Promise<Chore> {
-    const chores = await this.getChores();
     const newChore: Chore = { ...chore, id: generateId() };
+    const server = editServerChore('create', newChore.id, newChore);
+    if (server) return (await server).chore ?? newChore;
+    const chores = await this.getChores();
     chores.push(newChore);
-    await saveData(STORAGE_KEYS.chores, chores);
+    await saveData(STORAGE_KEYS.chores, chores, { awaitServer: true });
     return newChore;
   }
 
-  async updateChore(id: string, data: Partial<Omit<Chore, 'id'>>): Promise<Chore | null> {
+  async updateChore(id: string, data: Partial<Omit<Chore, 'id'>>, expected?: Chore): Promise<Chore | null> {
+    const current = expected ?? (await this.getChores()).find((chore) => chore.id === id);
+    if (!current) return null;
+    const server = editServerChore('update', id, data, current);
+    if (server) return (await server).chore;
     const chores = await this.getChores();
     const index = chores.findIndex((c) => c.id === id);
     if (index === -1) return null;
+    if (data.value_cents !== undefined && data.value_cents !== chores[index].value_cents) {
+      await this.captureLegacyEarnings(chores[index]);
+    }
     chores[index] = { ...chores[index], ...data };
-    await saveData(STORAGE_KEYS.chores, chores);
+    await saveData(STORAGE_KEYS.chores, chores, { awaitServer: true });
     return chores[index];
   }
 
-  async removeChore(id: string): Promise<boolean> {
+  async removeChore(id: string, expected?: Chore): Promise<boolean> {
+    const current = expected ?? (await this.getChores()).find((chore) => chore.id === id);
+    if (!current) return false;
+    const server = editServerChore('delete', id, undefined, current);
+    if (server) {
+      await server;
+      return true;
+    }
     const chores = await this.getChores();
     const filtered = chores.filter((c) => c.id !== id);
     if (filtered.length === chores.length) return false;
+    await this.captureLegacyEarnings(current);
     await saveData(STORAGE_KEYS.chores, filtered);
     return true;
+  }
+
+  private async captureLegacyEarnings(chore: Chore): Promise<void> {
+    const completions = await this.getCompletions();
+    let captured = false;
+    for (const completion of completions) {
+      if (completion.chore_id !== chore.id || completion.value_at_completion_cents !== undefined) continue;
+      completion.value_at_completion_cents = chore.value_cents;
+      captured = true;
+    }
+    if (captured) await saveData(STORAGE_KEYS.completions, completions, { awaitServer: true });
   }
 
   // --- Completions ---
@@ -154,7 +194,7 @@ export class FamilyStore {
   async getCompletionsToday(resetTime?: string | null): Promise<ChoreCompletion[]> {
     const today = choreToday(resetTime);
     const completions = await this.getCompletions();
-    return completions.filter((c) => completedOnChoreDay(c.completed_at, today, resetTime));
+    return completionsForChoreDay(completions, today, resetTime);
   }
 
   async getCompletionsForPeriod(startDate: string, endDate: string): Promise<ChoreCompletion[]> {
@@ -172,11 +212,14 @@ export class FamilyStore {
     resetTime?: string | null,
     by?: ChoreCompletion['by'],
   ): Promise<ChoreCompletion> {
+    const managed = await managedCheckOff(choreId, memberId, false, by);
+    if (managed?.completion) return managed.completion;
     const chores = this.getChoresSync();
     const chore = chores.find((entry) => entry.id === choreId);
     const creditedMemberId = memberCreditedForCompletion(memberId, chore?.assigned_to, by);
     const completions = await this.getCompletions();
-    const today = choreToday(resetTime);
+    const completedAt = new Date();
+    const today = choreDayKey(completedAt, null, resetTime);
     const existing = completions.find(
       (c) =>
         c.chore_id === choreId &&
@@ -184,6 +227,9 @@ export class FamilyStore {
         completedOnChoreDay(c.completed_at, today, resetTime)
     );
     if (existing) return existing;
+    if (chore && !choreIsDue(chore, creditedMemberId, completions, today, null, resetTime)) {
+      throw new Error('This chore has already been completed for its schedule.');
+    }
     const uncredited = creditedMemberId === UNCREDITED_MEMBER_ID;
     const progressBefore = uncredited
       ? { completed: 0, total: 0 }
@@ -191,18 +237,19 @@ export class FamilyStore {
     const completion: ChoreCompletion = {
       chore_id: choreId,
       member_id: creditedMemberId,
-      completed_at: new Date().toISOString(),
+      completed_at: completedAt.toISOString(),
       verified_by: verifiedBy,
+      ...(chore && { value_at_completion_cents: uncredited ? 0 : chore.value_cents }),
       ...(by === 'guest' ? { by: 'guest' as const } : {}),
     };
     completions.push(completion);
-    await saveData(STORAGE_KEYS.completions, completions);
+    await saveData(STORAGE_KEYS.completions, completions, { awaitServer: true });
 
     // A guest check-off with no assignee is not a family member's chore.
     if (uncredited) return completion;
 
     // Count the streak on this chore day. Older streak rows are not rewritten.
-    await this.updateStreakForMember(creditedMemberId, resetTime);
+    await this.updateStreakForMember(creditedMemberId, completedAt, resetTime);
 
     const progressAfter = memberProgress(creditedMemberId, chores, completions, today, null, resetTime);
     void this.emitChoreChange({
@@ -219,7 +266,9 @@ export class FamilyStore {
     return completion;
   }
 
-  async uncompleteChore(choreId: string, memberId: string, resetTime?: string | null): Promise<boolean> {
+  async uncompleteChore(choreId: string, memberId: string, resetTime?: string | null, by?: 'guest'): Promise<boolean> {
+    const managed = await managedCheckOff(choreId, memberId, true, by);
+    if (managed) return managed.changed;
     const completions = await this.getCompletions();
     const today = choreToday(resetTime);
     const index = completions.findIndex(
@@ -229,10 +278,21 @@ export class FamilyStore {
         completedOnChoreDay(c.completed_at, today, resetTime)
     );
     if (index === -1) return false;
+    if (by === 'guest' && completions[index].by !== 'guest') throw new Error('Guests can only undo guest check-offs.');
     const chores = this.getChoresSync();
     const progressBefore = memberProgress(memberId, chores, completions, today, null, resetTime);
     completions.splice(index, 1);
-    await saveData(STORAGE_KEYS.completions, completions);
+    await saveData(STORAGE_KEYS.completions, completions, { awaitServer: true });
+    const streaks = await this.getStreaks();
+    const streakIndex = streaks.findIndex((streak) => streak.member_id === memberId);
+    if (streakIndex >= 0) {
+      const previous = streaks[streakIndex];
+      const updated = rewindStreak(previous, completions, memberId, new Date(), null, resetTime);
+      if (updated !== previous) {
+        streaks[streakIndex] = updated;
+        await saveData(STORAGE_KEYS.streaks, streaks, { awaitServer: true });
+      }
+    }
     const progressAfter = memberProgress(memberId, chores, completions, today, null, resetTime);
     void this.emitChoreChange({
       choreId,
@@ -312,17 +372,17 @@ export class FamilyStore {
    * A row that already counted this chore day is left untouched, including
    * rows saved before streaks stored `last_chore_day`.
    */
-  private async updateStreakForMember(memberId: string, resetTime?: string | null): Promise<void> {
+  private async updateStreakForMember(memberId: string, completedAt: Date, resetTime?: string | null): Promise<void> {
     const streaks = await this.getStreaks();
     const index = streaks.findIndex((streak) => streak.member_id === memberId);
     const existing: Streak = index === -1
       ? { member_id: memberId, current: 0, longest: 0, last_completed: '' }
       : streaks[index];
-    const updated = advanceStreak(existing, new Date(), null, resetTime);
+    const updated = advanceStreak(existing, completedAt, null, resetTime);
     if (updated === existing) return;
     if (index === -1) streaks.push(updated);
     else streaks[index] = updated;
-    await saveData(STORAGE_KEYS.streaks, streaks);
+    await saveData(STORAGE_KEYS.streaks, streaks, { awaitServer: true });
   }
 
   // --- Routines ---
