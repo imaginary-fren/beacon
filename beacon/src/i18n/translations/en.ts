@@ -7,6 +7,11 @@
  */
 export const en = {
   // ---- Adventure Mode ----
+  'kids.title': 'Kids Mode',
+  'kids.choose': 'Who’s doing chores?',
+  'kids.switch': 'Switch profile',
+  'kids.empty': 'Ask a parent to add a child profile.',
+  'kids.lockFailed': 'Couldn’t lock the current profile. Try again.',
   'adventure.title': 'Adventure Mode',
   'adventure.displayStyle': 'Kid Display style',
   'adventure.animations': 'Completion animations',

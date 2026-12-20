@@ -46,6 +46,7 @@ import { useLocalCalendar } from './hooks/useLocalCalendar';
 import { useDashboardTasks } from './hooks/useDashboardTasks';
 import OnboardingView from './components/OnboardingView';
 import { FocusView } from './components/focus/FocusView';
+import { KidsMode, KidsModeButton } from './components/focus/KidsMode';
 import { getFocusDisplay, clearFocusMode, setDeviceFocusDisplay, type FocusDisplay } from './focus';
 import { CalendarEvent, resolveCalendarColor, normalizeCalendarLayout, type CalendarLayout } from './types';
 import { buildMonthGrid } from './utils/month-grid';
@@ -181,6 +182,7 @@ function BeaconApp() {
   const {
     members,
     loaded: familyLoaded,
+    refresh: refreshMembers,
     addMember,
     updateMember,
     removeMember,
@@ -332,6 +334,7 @@ function BeaconApp() {
   );
   const [rewardRequestToReview, setRewardRequestToReview] = useState<string>();
   const [openParentMode, setOpenParentMode] = useState(false);
+  const [kidsMode, setKidsMode] = useState(false);
 
   // Kid Display (focus) mode — URL param wins, then device-local storage
   const [focusDisplay, setFocusDisplay] = useState(getFocusDisplay);
@@ -690,13 +693,17 @@ function BeaconApp() {
   }, [handleChangeView]);
 
   const endProfileMode = useCallback(() => {
+    setKidsMode(false);
     returnToDashboard();
     if (rewardProfilesSupported) void lockRewardProfile().catch(() => {});
   }, [returnToDashboard, rewardProfilesSupported, lockRewardProfile]);
 
   const parentActor = rewardAccess.actor?.role === 'parent' ? rewardAccess.actor : null;
   const adventureActive = Boolean(focusDisplay?.adventure && focusMember);
-  const idleMode = adventureActive ? `adventure:${focusMemberId}` : parentModeId ? `parent:${parentModeId}` : null;
+  const idleMode = kidsMode ? 'kids' : adventureActive ? `adventure:${focusMemberId}` : parentModeId ? `parent:${parentModeId}` : null;
+  useEffect(() => {
+    if (kidsMode && (!rewardAccess.kidsMode || rewardAccess.actor || guest.active)) endProfileMode();
+  }, [kidsMode, rewardAccess.kidsMode, rewardAccess.actor, guest.active, endProfileMode]);
   useProfileIdleTimeout(
     settingsLoaded && settings.profileIdleReturnEnabled && !guest.active ? idleMode : null,
     settings.profileIdleReturnMinutes,
@@ -806,6 +813,7 @@ function BeaconApp() {
 
   // Keyboard shortcuts for quick view switching
   useEffect(() => {
+    if (kidsMode) return;
     const viewMap: Record<string, SidebarView> = {
       '1': 'dashboard',
       '2': 'calendar',
@@ -836,7 +844,7 @@ function BeaconApp() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settings.kioskMode, kioskNavRevealed, guest.active]);
+  }, [settings.kioskMode, kioskNavRevealed, guest.active, kidsMode]);
 
   const sidebarPos = settings.sidebarPosition || 'left';
   const showNav = kioskNavVisible(settings.kioskMode, settings.kioskRevealGesture, kioskNavRevealed);
@@ -884,6 +892,15 @@ function BeaconApp() {
       onRefreshChores={() => { void refreshChores(); }}
     />
   ) : null;
+
+  if (kidsMode) {
+    return (
+      <I18nContext.Provider value={i18n}>
+        <KidsMode members={members} choresApi={choresApi} settings={settings} onExit={endProfileMode} />
+        {nightMode}
+      </I18nContext.Provider>
+    );
+  }
 
   if (focusMember && focusDisplay) {
     return (
@@ -968,6 +985,14 @@ function BeaconApp() {
       <div className="beacon-main">
         {activeView === 'dashboard' ? (
           <>
+            {rewardAccess.kidsMode && !guest.active && (
+              <KidsModeButton onEnter={() => {
+                setKioskNavRevealed(false);
+                setKidsMode(true);
+                void refreshMembers();
+                void refreshChores();
+              }} />
+            )}
             <DashboardView
               events={dashboardEvents}
               weather={weather}

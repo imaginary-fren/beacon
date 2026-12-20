@@ -2,6 +2,11 @@ import type { TranslationKey } from './en';
 
 export const nl: Record<TranslationKey, string> = {
   // ---- Adventure Mode ----
+  'kids.title': 'Kindermodus',
+  'kids.choose': 'Wie doet de klusjes?',
+  'kids.switch': 'Profiel wisselen',
+  'kids.empty': 'Vraag een ouder om een kinderprofiel toe te voegen.',
+  'kids.lockFailed': 'Het huidige profiel kon niet worden vergrendeld. Probeer het opnieuw.',
   'adventure.title': 'Avonturenmodus',
   'adventure.displayStyle': 'Stijl van het kinderscherm',
   'adventure.animations': 'Animaties bij voltooien',

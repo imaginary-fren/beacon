@@ -2,6 +2,11 @@ import type { TranslationKey } from './en';
 
 export const fr: Record<TranslationKey, string> = {
   // ---- Adventure Mode ----
+  'kids.title': 'Mode enfants',
+  'kids.choose': 'Qui fait les tâches ?',
+  'kids.switch': 'Changer de profil',
+  'kids.empty': 'Demande à un parent d’ajouter un profil enfant.',
+  'kids.lockFailed': 'Impossible de verrouiller le profil actuel. Réessaie.',
   'adventure.title': 'Mode aventure',
   'adventure.displayStyle': 'Style de l’écran enfant',
   'adventure.animations': 'Animations de réussite',

@@ -2,6 +2,11 @@ import type { TranslationKey } from './en';
 
 export const ja: Record<TranslationKey, string> = {
   // ---- Adventure Mode ----
+  'kids.title': 'キッズモード',
+  'kids.choose': 'だれがお手伝いする？',
+  'kids.switch': 'プロフィールを切り替える',
+  'kids.empty': 'おうちの人に子どものプロフィールを追加してもらってね。',
+  'kids.lockFailed': '現在のプロフィールをロックできませんでした。もう一度お試しください。',
   'adventure.title': 'アドベンチャーモード',
   'adventure.displayStyle': '子ども用画面のスタイル',
   'adventure.animations': '完了時のアニメーション',

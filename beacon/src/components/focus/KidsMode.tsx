@@ -1,0 +1,116 @@
+import { useState, type CSSProperties } from 'react';
+import { House, Smile, Users } from 'lucide-react';
+import { rewardOperation } from '../../api/reward-shop';
+import type { useChores } from '../../hooks/useChores';
+import type { BeaconSettings } from '../../hooks/useSettings';
+import { useTranslation } from '../../i18n';
+import type { ChoreCompletion, FamilyMember } from '../../types/family';
+import { useRewardSession } from '../rewards/RewardSession';
+import { AdventureChores } from './AdventureChores';
+
+export function KidsModeButton({ onEnter }: { onEnter: () => void }) {
+  const { t } = useTranslation();
+  const { lock } = useRewardSession();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function enter() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      // Invalidate the PIN cookie on the server before handing over the display.
+      await lock();
+      onEnter();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="kids-entry">
+      <button className="settings-btn settings-btn--primary" type="button" disabled={busy} onClick={enter}>
+        <Smile aria-hidden="true" />{t('kids.title')}
+      </button>
+      {failed && <span role="alert">{t('kids.lockFailed')}</span>}
+    </div>
+  );
+}
+
+function Avatar({ member }: { member: FamilyMember }) {
+  return (
+    <span className="focus-avatar" aria-hidden="true" style={{ borderColor: member.color }}>
+      {/^(https?:\/\/|data:image\/)/i.test(member.avatar)
+        ? <img src={member.avatar} alt="" /> : member.avatar || <Smile />}
+    </span>
+  );
+}
+
+export function KidsMode({ members, choresApi, settings, onExit }: {
+  members: FamilyMember[];
+  choresApi: ReturnType<typeof useChores>;
+  settings: Pick<BeaconSettings, 'currencySymbol' | 'payoutSchedule' | 'adventureShortcutAnimations'>;
+  onExit: () => void;
+}) {
+  const { t } = useTranslation();
+  const { access, refresh } = useRewardSession();
+  const [selected, setSelected] = useState<string | null>(null);
+  const children = members.filter((member) => member.role === 'child');
+  const child = children.find((member) => member.id === selected);
+  const due = child ? choresApi.getChoresForMember(child.id) : [];
+  const done = new Set(choresApi.completionsToday
+    .filter((completion) => completion.member_id === selected)
+    .map((completion) => completion.chore_id));
+
+  async function complete(choreId: string, completed: boolean) {
+    if (!child || completed) return null;
+    try {
+      const result = await rewardOperation<{ completion: ChoreCompletion }>('kids-chore', { choreId, memberId: child.id });
+      await choresApi.refresh();
+      return [result.completion];
+    } finally {
+      void refresh();
+    }
+  }
+
+  return (
+    <div className="focus-view focus-view--adventure kids-mode" style={{ '--focus-accent': child?.color } as CSSProperties}>
+      <header className="focus-header">
+        <div className="focus-member">
+          {child && <Avatar member={child} />}
+          <strong className="focus-name">{child ? child.name : t('kids.title')}</strong>
+        </div>
+        <div className="kids-navigation">
+          {child && <button className="settings-btn" type="button" onClick={() => setSelected(null)}>
+            <Users aria-hidden="true" />{t('kids.switch')}
+          </button>}
+          <button type="button" className="settings-btn" onClick={onExit}>
+            <House aria-hidden="true" />{t('photoFrame.backToDashboard')}
+          </button>
+        </div>
+      </header>
+      <main className="focus-body">
+        {child ? (
+          <AdventureChores key={child.id} memberId={child.id} chores={choresApi.chores} dueChores={due}
+            completions={choresApi.completions} completedIds={done} loaded={choresApi.loaded} now={new Date()}
+            currencySymbol={access.currencySymbol ?? settings.currencySymbol} payoutSchedule={settings.payoutSchedule}
+            completionAnimations={settings.adventureShortcutAnimations} managedWallet={false} completeOnly
+            streak={choresApi.getStreakForMember(child.id)} onToggle={complete} />
+        ) : (
+          <>
+            <h1>{t('kids.choose')}</h1>
+            {!children.length && <p>{t('kids.empty')}</p>}
+            <div className="kids-profiles">
+              {children.map((member) => (
+                <button type="button" key={member.id} onClick={() => setSelected(member.id)}>
+                  <Avatar member={member} />{member.name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

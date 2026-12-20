@@ -35,6 +35,7 @@ const {
   pairingSecretOk,
   readFamilyPins,
   requestIsSecure,
+  SESSION_FILE,
 } = require('./lib/device-sessions.cjs');
 const {
   atomicWriteJson,
@@ -796,6 +797,10 @@ async function handleDataApi(req, res) {
   }
 
   const filePath = path.join(DATA_DIR, `${key}.json`);
+  if (`${key}.json` === SESSION_FILE) {
+    json(res, 403, { error: 'Use the device management API.' });
+    return;
+  }
   if (key === 'beacon-reward-shop') {
     json(res, 403, { error: 'Use the authenticated Reward Shop API.' });
     return;

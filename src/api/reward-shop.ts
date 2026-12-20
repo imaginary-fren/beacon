@@ -18,6 +18,7 @@ export interface RewardAccess {
   wallets?: { memberId: string; initialized: boolean; available: number }[];
   guest?: { id: 'guest'; expiresAt: number | null } | null;
   guestConfigured?: boolean;
+  kidsMode?: boolean;
   pendingCount?: number;
   approvalTasks?: {
     assignedParentIds: string[];
