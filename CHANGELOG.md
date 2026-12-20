@@ -1,3 +1,22 @@
+# [1.55.0](https://github.com/imaginary-fren/beacon/compare/v1.54.9...v1.55.0) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** configure independent Beacon container publishing ([dfd5aa2](https://github.com/imaginary-fren/beacon/commit/dfd5aa2e65548eb889c8f63045720744c3c7cdfb))
+
+
+### Features
+
+* add parent catalogue, child savings goals and synced wallets ([d1c7608](https://github.com/imaginary-fren/beacon/commit/d1c76086ccde284c463d6c4de4998230f815c5dd))
+* add the Adventure Mode Reward Shop demo ([34beb7e](https://github.com/imaginary-fren/beacon/commit/34beb7e68ba222b75f120775133ad4c45beddd1d))
+* **chores:** let children check off assigned chores on authorised shared displays ([879034f](https://github.com/imaginary-fren/beacon/commit/879034f5d7a198102a8ce8bbcac7447db1963b93))
+* enforce profile authorisation for managed star wallets ([648c58c](https://github.com/imaginary-fren/beacon/commit/648c58c07fa1027701ebfe50ae9694fe6afcf67e))
+* persist a concurrent star ledger and chore occurrence credits ([4a4017a](https://github.com/imaginary-fren/beacon/commit/4a4017a1ffc16cfc51c23ae1f9f6359005a98243))
+* polish Reward Shop celebrations and verify standalone flows ([a9d4064](https://github.com/imaginary-fren/beacon/commit/a9d4064a674413f2ad13de92bfa792d75ebd701e))
+* preserve Adventure Mode and chore routines baseline ([fcc4689](https://github.com/imaginary-fren/beacon/commit/fcc46898bd7215cf89d00354cfc516c9a5653a79))
+* reserve stars and enforce reward request transitions ([d7ac240](https://github.com/imaginary-fren/beacon/commit/d7ac2401b479419505484fdddc4e1ae9b26edef2))
+
 ## [1.54.9](https://github.com/asachs01/beacon/compare/v1.54.8...v1.54.9) (2026-12-02)
 
 
