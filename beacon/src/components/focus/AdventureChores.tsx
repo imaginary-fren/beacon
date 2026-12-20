@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { Check, Circle, ClipboardList, Moon, Star, Sun, Sunrise } from 'lucide-react';
+import { Check, Circle, ClipboardList, Hourglass, Moon, Star, Sun, Sunrise } from 'lucide-react';
 import { choreEarnings, chorePayoutRange } from '../../api/chore-earnings';
 import { hapticMedium, hapticSuccess } from '../../hooks/useHaptics';
 import { useTranslation } from '../../i18n';
@@ -20,6 +20,7 @@ interface AdventureChoresProps {
   currencySymbol: string;
   payoutSchedule: 'weekly' | 'monthly';
   completionAnimations: boolean;
+  completeOnly?: boolean;
   wallet?: { available: number; initialized: boolean };
   managedWallet: boolean;
   streak?: Streak;
@@ -39,6 +40,7 @@ export function AdventureChores({
   currencySymbol,
   payoutSchedule,
   completionAnimations,
+  completeOnly = false,
   wallet,
   managedWallet,
   streak,
@@ -94,7 +96,7 @@ export function AdventureChores({
     <section className="adventure" aria-labelledby={headingId}>
       <div className="adventure-summary">
         <div className="adventure-progress">
-          <h1 id={headingId}>{t('adventure.title')}</h1>
+          <h1 id={headingId}>{t(completeOnly ? 'nav.chores' : 'adventure.title')}</h1>
           {streak && <StreakBadge streak={streak} size="sm" />}
           <div className="adventure-progress-label">
             <label htmlFor={`${headingId}-progress`}>{t('adventure.dailyProgress')}</label>
@@ -162,6 +164,7 @@ export function AdventureChores({
                           aria-label={chore.name}
                           aria-describedby={reward ? rewardId : undefined}
                           aria-pressed={done}
+                          disabled={completeOnly && done}
                           aria-busy={pendingId === chore.id || undefined}
                           aria-disabled={!loaded || pendingId !== null || undefined}
                           onClick={() => void toggleMission(chore.id, done)}
@@ -172,7 +175,7 @@ export function AdventureChores({
                           <span className="adventure-mission-name">{chore.name}</span>
                           {reward && <span className="adventure-mission-reward" id={rewardId}>{reward}</span>}
                           <span className="adventure-mission-check" aria-hidden="true">
-                            {done ? <Check /> : <Circle />}
+                            {completeOnly && pendingId === chore.id ? <Hourglass /> : done ? <Check /> : <Circle />}
                           </span>
                         </button>
                       </li>

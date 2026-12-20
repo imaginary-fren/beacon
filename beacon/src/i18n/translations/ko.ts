@@ -2,6 +2,11 @@ import type { TranslationKey } from './en';
 
 export const ko: Record<TranslationKey, string> = {
   // ---- Adventure Mode ----
+  'kids.title': '어린이 모드',
+  'kids.choose': '누가 집안일을 할까요?',
+  'kids.switch': '프로필 전환',
+  'kids.empty': '부모님께 어린이 프로필을 추가해 달라고 하세요.',
+  'kids.lockFailed': '현재 프로필을 잠글 수 없습니다. 다시 시도하세요.',
   'adventure.title': '모험 모드',
   'adventure.displayStyle': '어린이 화면 스타일',
   'adventure.animations': '완료 애니메이션',

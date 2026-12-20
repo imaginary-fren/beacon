@@ -92,6 +92,120 @@ const keyed = (input: object) => ({ key: randomUUID(), ...input });
 afterEach(async () => { await stop(); if (home) await rm(home, { recursive: true, force: true }); });
 
 describe('Reward Shop HTTP permissions and persistence', () => {
+  it('keeps historical chores and streaks when a parent sets up Kids Mode with the Shop closed', async () => {
+    const { url, data } = await fixture();
+    const device = await pair(url);
+    const parent = await unlock(url, device, 'parent', '1346');
+    const history = [{ chore_id: 'once', member_id: 'alex', completed_at: '2020-01-15T12:00:00Z' }];
+    const streaks = [{ member_id: 'alex', current: 3, longest: 5, last_completed: history[0].completed_at }];
+    await writeFile(join(data, 'beacon_completions.json'), JSON.stringify(history));
+    await writeFile(join(data, 'beacon_streaks.json'), JSON.stringify(streaks));
+    await writeFile(join(data, 'beacon_chores.json'), JSON.stringify([
+      { id: 'once', name: 'Already done', assigned_to: ['alex'], frequency: 'once', value_cents: 200 },
+    ]));
+    const setup = { setup: true, enabled: true, timeZone: 'Australia/Melbourne' };
+    expect((await call(url, shop + 'kids-mode', setup, device)).status).toBe(403);
+    expect((await call(url, shop + 'kids-mode', { ...setup, timeZone: 'invalid' }, device, parent)).status).toBe(400);
+    expect(await (await call(url, shop + 'access', undefined, device)).json()).toMatchObject({ managed: false, kidsMode: false });
+    const enable = await call(url, shop + 'kids-mode', setup, device, parent);
+    const kids = enable.headers.getSetCookie()[0].split(';')[0];
+    await call(url, shop + 'lock', {}, device, parent);
+    expect(await (await call(url, shop + 'access', undefined, device, kids)).json()).toMatchObject({
+      managed: true, kidsMode: true, enabled: false, timeZone: setup.timeZone,
+    });
+    const denied = await call(url, shop + 'kids-chore', keyed({ choreId: 'once', memberId: 'alex' }), device, kids);
+    expect(denied.status).toBe(409);
+    expect(await (await call(url, '/beacon-data/beacon_completions', undefined, device)).json()).toEqual(history);
+    expect(await (await call(url, '/beacon-data/beacon_streaks', undefined, device)).json()).toEqual(streaks);
+  });
+
+  it('limits Kids Mode to the authorised browser and child assignments, and revokes it server-side', async () => {
+    const { url } = await fixture();
+    const device = await pair(url);
+    const other = await pair(url);
+    const parent = await unlock(url, device, 'parent', '1346');
+    const child = await unlock(url, other, 'alex', '8961');
+    const post = (action: string, body: object, cookie?: string, token = device) =>
+      call(url, shop + action, keyed(body), token, cookie);
+    expect((await post('configure', { enabled: true }, parent)).ok).toBe(true);
+    const task = { memberId: 'alex', choreId: 'books' };
+    expect((await post('kids-chore', task)).status).toBe(403);
+    expect((await post('kids-mode', { enabled: true })).status).toBe(403);
+    expect((await post('kids-mode', { enabled: true }, child, other)).status).toBe(403);
+    expect((await post('chore-edit', { operation: 'create', id: 'adult', changes: {
+      name: 'Adult task', assigned_to: ['parent'], value_cents: 100, frequency: 'daily',
+    } }, parent)).ok).toBe(true);
+    const enable = await post('kids-mode', { enabled: true }, parent);
+    expect(enable.headers.get('set-cookie')).toContain('HttpOnly; SameSite=Strict');
+    const kids = enable.headers.getSetCookie()[0].split(';')[0];
+    const both = parent + '; ' + kids;
+    expect((await post('kids-chore', task, both)).status).toBe(403);
+    expect((await post('lock', {}, both)).ok).toBe(true);
+    expect(await (await call(url, shop + 'access', undefined, device, both)).json()).toMatchObject({ kidsMode: true, actor: null });
+    expect((await call(url, shop + 'kids-chore', keyed(task), undefined, kids)).status).toBe(401);
+    expect((await post('kids-chore', task, kids, other)).status).toBe(403);
+    expect((await post('kids-chore', task)).status).toBe(403);
+    for (const invalid of [{ ...task, memberId: 'jules' }, { ...task, undo: true }, { ...task, by: 'guest' },
+      { choreId: 'adult', memberId: 'parent' }, { ...task, memberId: '' }]) {
+      expect((await post('kids-chore', invalid, kids)).status).toBe(403);
+    }
+    for (const action of ['chore', 'chore-edit', 'configure', 'kids-mode', 'adjust', 'transition', 'request', 'goal']) {
+      expect((await post(action, task, both)).status).toBe(403);
+    }
+    for (const path of [shop + 'admin', shop + 'view', '/beacon-auth/devices', '/beacon-data/device-sessions']) {
+      expect((await call(url, path, undefined, device, both)).status).toBe(403);
+    }
+    for (const key of ['beacon-settings', 'beacon_chores', 'beacon_family_members', 'beacon_completions', 'device-sessions']) {
+      expect((await call(url, '/beacon-data/' + key, {}, device, kids, 'PUT')).status).toBe(403);
+    }
+    const newParent = await unlock(url, device, 'parent', '1346');
+    expect((await post('kids-mode', { enabled: false }, newParent + '; ' + kids)).ok).toBe(true);
+    expect((await post('kids-chore', task, kids)).status).toBe(403);
+    expect((await post('chore', task, child, other)).ok).toBe(true);
+  });
+
+  it('shares one scheduled completion, streak and reward across simultaneous Kids Mode taps, devices and restarts', async () => {
+    const { url, data } = await fixture();
+    const device = await pair(url);
+    const other = await pair(url);
+    const parent = await unlock(url, device, 'parent', '1346');
+    const configure = (action: string, body: object) => call(url, shop + action, keyed(body), device, parent);
+    expect((await configure('configure', { enabled: false })).ok).toBe(true);
+    expect((await configure('opening', { childId: 'alex', mode: 'zero' })).ok).toBe(true);
+    const enabled = await configure('kids-mode', { enabled: true });
+    const kids = enabled.headers.getSetCookie()[0].split(';')[0];
+    await configure('lock', {});
+    const alex = await unlock(url, other, 'alex', '8961');
+    const before = await (await call(url, shop + 'access', undefined, other, alex)).json();
+    expect(before.kidsMode).toBe(false);
+    const task = { memberId: 'alex', choreId: 'books' };
+    const tap = keyed(task);
+    const complete = (body: object) => call(url, shop + 'kids-chore', body, device, kids);
+    const results = await Promise.all([complete(tap), complete(keyed(task)), complete(keyed(task))]);
+    const saved = await Promise.all(results.map((response) => response.json()));
+    expect(saved.filter((entry) => entry.changed)).toHaveLength(1);
+    expect(saved[0].completion).toMatchObject({ member_id: 'alex', earned_stars: 2 });
+    expect((await complete(tap)).ok).toBe(true);
+    const after = await (await call(url, shop + 'access', undefined, other, alex)).json();
+    expect(after.revision).toBeGreaterThan(before.revision);
+    expect(after.wallets).toEqual([{ memberId: 'alex', available: 2, initialized: true }]);
+    const read = async (key: string) => (await call(url, '/beacon-data/' + key, undefined, other)).json();
+    expect(await read('beacon_completions')).toEqual([expect.objectContaining({ member_id: 'alex', value_at_completion_cents: 200 })]);
+    expect(await read('beacon_streaks')).toEqual([expect.objectContaining({ member_id: 'alex', current: 1 })]);
+    expect((await complete(keyed({ ...task, undo: true }))).status).toBe(403);
+
+    await stop();
+    const restarted = await boot(data);
+    expect(await (await call(restarted, shop + 'access', undefined, device, kids)).json()).toMatchObject({ kidsMode: true, actor: null });
+    expect(await (await call(restarted, shop + 'kids-chore', keyed(task), device, kids)).json()).toMatchObject({ changed: false });
+    const profile = await unlock(restarted, other, 'alex', '8961');
+    const access = await (await call(restarted, shop + 'access', undefined, other, profile)).json();
+    expect(access.wallets[0].available).toBe(2);
+    expect((await call(restarted, shop + 'chore', keyed({ ...task, undo: true }), other, profile)).ok).toBe(true);
+    const undone = await (await call(restarted, shop + 'access', undefined, other, profile)).json();
+    expect(undone.wallets[0].available).toBe(0);
+  });
+
   it('authorises guest check-offs without granting family profile permissions', async () => {
     const { url } = await fixture();
     const parentDevice = await pair(url);

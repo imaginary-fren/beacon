@@ -317,3 +317,110 @@
     transform: none;
   }
 }
+
+.kids-entry,
+.kids-navigation,
+.kids-mode .focus-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.kids-entry {
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 10px 16px 0;
+}
+
+.kids-entry .settings-btn,
+.kids-navigation .settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  white-space: normal;
+  font-size: 1rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.kids-entry .settings-btn {
+  min-width: min(100%, 240px);
+  border-radius: 24px;
+  font-size: 1.15rem;
+}
+
+.kids-entry .settings-btn:hover {
+  background: var(--accent);
+}
+
+.kids-mode .focus-avatar {
+  flex-shrink: 0;
+}
+
+.kids-mode .focus-name,
+.kids-mode .focus-body {
+  overflow-wrap: anywhere;
+}
+
+.kids-mode .focus-body > h1 {
+  text-align: center;
+  margin: 1em 0 0;
+  font-family: var(--font-display);
+}
+
+.kids-profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 220px));
+  justify-content: center;
+  gap: 16px;
+}
+
+.kids-profiles button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font: inherit;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: inherit;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.kids-profiles button:hover,
+.kids-profiles button:focus-visible {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.kids-mode .adventure-mission[aria-busy="true"] {
+  border-color: var(--focus-accent, var(--accent));
+}
+
+.kids-mode .adventure-mission:disabled {
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .kids-mode .adventure-balance {
+    flex: 1 1 100%;
+  }
+
+  .kids-navigation {
+    width: 100%;
+  }
+
+  .kids-navigation .settings-btn {
+    flex: 1;
+    padding-inline: 8px;
+  }
+}
