@@ -46,8 +46,13 @@ if (manifest.file !== 'beacon/config.yaml') {
 }
 
 const errors = [];
-if (!/^image:\s*ghcr\.io\/asachs01\/beacon\s*$/m.test(manifest.text)) {
-  errors.push('beacon/config.yaml must set image: ghcr.io/asachs01/beacon');
+if (!/^image:\s*ghcr\.io\/imaginary-fren\/beacon\s*$/m.test(manifest.text)) {
+  errors.push('beacon/config.yaml must set image: ghcr.io/imaginary-fren/beacon');
+}
+const repoUrl = 'https://github.com/imaginary-fren/beacon';
+if (!manifest.text.includes(`url: "${repoUrl}"`) ||
+    !readFileSync('repository.yaml', 'utf8').includes(`url: ${repoUrl}`)) {
+  errors.push(`Both add-on URLs must point to ${repoUrl}`);
 }
 if (!/^init:\s*false\s*$/m.test(manifest.text)) {
   errors.push('beacon/config.yaml must set init: false');

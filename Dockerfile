@@ -21,6 +21,7 @@ WORKDIR /app
 COPY --from=builder /app/dist /app/dist
 COPY --from=builder /app/node_modules/ws /app/node_modules/ws
 COPY run.sh /etc/services.d/beacon/run
+COPY LICENSE /app/LICENSE
 COPY server.js /app/server.js
 COPY mcp-server.cjs /app/mcp-server.cjs
 COPY src/api/local-day-key.cjs src/api/chore-day.cjs /app/src/api/

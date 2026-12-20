@@ -29,7 +29,10 @@ jobs:
 
       - run: npm ci
 
-      # prepareCmd in .releaserc.json pushes ghcr.io/asachs01/beacon:<version>
+      - name: Check release build context
+        run: bash scripts/check-beacon-sync.sh
+
+      # prepareCmd pushes ghcr.io/<owner>/<repo>:<version> from beacon/
       # (linux/amd64, linux/arm64, linux/arm/v7) before @semantic-release/git
       # commits the beacon/config.yaml bump. Login and buildx have to be ready
       # first. A failed push fails this step, so no bump commit and no tag.
@@ -52,13 +55,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # The fork inherited the 1.54.9 release commit without its tags.
+          # Anchor history before taking the snapshot so only the new release
+          # triggers downstream jobs. The git plugin pushes this historical
+          # tag along with the bump only after the new image is available.
+          if ! git tag --merged HEAD | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' >/dev/null; then
+            baseline=8f38c59d5e3d6c9fb84a383f0b1357c01282a347
+            git merge-base --is-ancestor "$baseline" HEAD
+            git tag v1.54.9 "$baseline"
+          fi
           tags_before="$(mktemp)"
           git tag --list | sort > "$tags_before"
           npx semantic-release 2>&1 | tee "$RUNNER_TEMP/semantic-release.log"
-          # The release tag is created on the analyzed commit. The version bump
-          # commit is pushed earlier, during prepare, so HEAD itself may not
-          # wear the tag. A failed image push fails semantic-release before any
-          # new tag exists, and this step stops there.
+          # Look for new tags after prepare. A failed image push stops
+          # semantic-release before the version bump and release tag.
           new_tag="$(comm -13 "$tags_before" <(git tag --list | sort) | tail -1)"
           if [ -z "$new_tag" ]; then
             version="$(sed -n 's/.*Published release \([0-9][^ ]*\).*/\1/p' "$RUNNER_TEMP/semantic-release.log" | tail -1)"

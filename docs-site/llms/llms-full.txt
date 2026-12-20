@@ -4,8 +4,8 @@
 
 - Docs: __SITE_URL__
 - Compact index: __SITE_URL__/llms.txt
-- Source: https://github.com/asachs01/beacon
-- Releases (including the Android APK): https://github.com/asachs01/beacon/releases
+- Source: https://github.com/imaginary-fren/beacon
+- Releases (Android APK when signing is configured): https://github.com/imaginary-fren/beacon/releases
 - Home Assistant community thread: https://community.home-assistant.io/t/beacon-free-family-command-center-add-on/1000220
 - Getting help: questions and setup help go to [Discussions Q&A](https://github.com/asachs01/beacon/discussions/categories/q-a); feature ideas go to [Discussions Ideas](https://github.com/asachs01/beacon/discussions/categories/ideas); share your setup in [Show your setup](https://github.com/asachs01/beacon/discussions/categories/show-your-setup); bug reports go to [GitHub issues](https://github.com/asachs01/beacon/issues). The Home Assistant community thread above is an additional place to talk about the add-on.
 
@@ -42,7 +42,7 @@ Each GitHub release attaches a signed APK (`beacon-vX.Y.Z.apk`) and a SHA-256 ch
 ### Updating and Troubleshooting
 URL: __SITE_URL__/docs/getting-started/updating/
 
-From v1.43.2, add-on updates download a prebuilt multi-arch image from `ghcr.io/asachs01/beacon` instead of building on the Home Assistant device. The first update after 1.43.2 swaps a locally built image for the published one; existing settings carry over. The page also covers rollbacks, logs, stale browser caches after an update, kiosk exits, and other common fixes.
+This fork’s add-on updates download a prebuilt multi-arch image from `ghcr.io/imaginary-fren/beacon` instead of building on the Home Assistant device. The page also covers rollbacks, logs, stale browser caches after an update, kiosk exits, and other common fixes.
 
 ## Comparison
 

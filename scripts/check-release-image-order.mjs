@@ -9,10 +9,15 @@
  * is the next prepare plugin and is what commits and pushes the bump.
  * index.js creates the git tag only after plugins.prepare resolves.
  */
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const rc = JSON.parse(readFileSync('.releaserc.json', 'utf8'));
+assert.deepEqual(rc.branches, ['main']);
+assert.equal(rc.tagFormat, 'v${version}');
 const pluginName = (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin);
 const execIndex = rc.plugins.findIndex(
   (plugin) =>
@@ -62,9 +67,20 @@ requireIncludes('scripts/publish-addon-image.sh', publish, [
   'ghcr.io/hassio-addons/base:16.3.2',
 ]);
 requireIncludes('.github/workflows/release.yml', releaseWorkflow, [
-  'docker/login-action@v3',
+  'bash scripts/check-beacon-sync.sh',
+  'fetch-depth: 0',
   'npx semantic-release',
 ]);
+for (const [name, workflow] of [['release', releaseWorkflow], ['build-addon', buildWorkflow]]) {
+  requireIncludes(name, workflow, [
+    'packages: write',
+    'docker/login-action@v3',
+    'registry: ghcr.io',
+    'username: ${{ github.actor }}',
+    'password: ${{ secrets.GITHUB_TOKEN }}',
+  ]);
+}
+requireIncludes('build-addon', buildWorkflow, ['bash scripts/publish-addon-image.sh "$VERSION"']);
 if (/uses:\s*\.\/\.github\/workflows\/build-addon\.yml/.test(releaseWorkflow)) {
   console.error('release.yml must not call build-addon.yml after semantic-release; prepareCmd publishes the image first');
   process.exit(1);
@@ -76,6 +92,7 @@ if (releaseWorkflow.indexOf('docker/login-action@v3') > releaseWorkflow.indexOf(
 
 const pushAt = buildWorkflow.indexOf('name: Build and push');
 const commitAt = buildWorkflow.indexOf('name: Commit synced beacon/config.yaml');
+assert.ok(buildWorkflow.indexOf('docker/login-action@v3') < pushAt);
 if (pushAt < 0 || commitAt < 0 || pushAt > commitAt) {
   console.error('build-addon.yml must push the image before it commits a version sync');
   process.exit(1);
@@ -97,15 +114,45 @@ if (ci.includes('docker/setup-qemu-action')) {
   process.exit(1);
 }
 
-// Same shell rule the prepare script uses: a failed command does not continue.
-const simulated = spawnSync(
-  'bash',
-  ['-c', 'set -euo pipefail; echo IMAGE_PUSH; exit 1; echo BUMP_COMMIT'],
-  { encoding: 'utf8' },
-);
-if (simulated.status === 0 || simulated.stdout.includes('BUMP_COMMIT')) {
-  console.error('A failed image push must skip the version bump');
-  process.exit(1);
+// Run the actual prepare and Make targets with a fake Docker CLI and an
+// isolated manifest. Neither the checkout nor a registry is modified.
+const cwd = mkdtempSync(join(tmpdir(), 'beacon-publish-'));
+try {
+  mkdirSync(join(cwd, 'beacon'));
+  mkdirSync(join(cwd, 'scripts'));
+  for (const file of ['Makefile', 'beacon/config.yaml', 'scripts/prepare-addon-release.sh', 'scripts/publish-addon-image.sh']) {
+    copyFileSync(file, join(cwd, file));
+  }
+  writeFileSync(join(cwd, 'CHANGELOG.md'), 'test release');
+  writeFileSync(join(cwd, 'docker'), `#!/bin/sh
+echo "$@"
+exit "\${FAKE_DOCKER_STATUS:-0}"
+`, { mode: 0o755 });
+
+  function build(command, args, options = {}, status = 0) {
+    const result = spawnSync(command, args, {
+      cwd, encoding: 'utf8',
+      env: { PATH: `${cwd}:${process.env.PATH}`, FAKE_DOCKER_STATUS: String(status), ...options },
+    });
+    assert.equal(result.status, status, result.stderr);
+    return result.stdout.trim();
+  }
+
+  const version = '2.3.4';
+  const prepareArgs = ['scripts/prepare-addon-release.sh', version];
+  const actions = build('bash', prepareArgs, { GITHUB_REPOSITORY: 'Other-Owner/Beacon' });
+  assert.ok(actions.includes('--label org.opencontainers.image.source=https://github.com/Other-Owner/Beacon'));
+  assert.ok(actions.endsWith('--tag ghcr.io/other-owner/beacon:2.3.4 --tag ghcr.io/other-owner/beacon:latest --push beacon/'));
+  assert.match(readFileSync(join(cwd, 'beacon/config.yaml'), 'utf8'), /^version: "2\.3\.4"$/m);
+  assert.equal(readFileSync(join(cwd, 'beacon/CHANGELOG.md'), 'utf8'), 'test release');
+  const tags = '--tag ghcr.io/imaginary-fren/beacon:2.3.4 --tag ghcr.io/imaginary-fren/beacon:latest';
+  assert.ok(build('bash', prepareArgs).endsWith(`${tags} --push beacon/`));
+  assert.ok(build('make', ['-s', 'docker-build']).endsWith(`${tags} --load beacon/`));
+  assert.ok(build('make', ['-s', 'docker-push']).endsWith(`${tags} --push beacon/`));
+  assert.ok(build('bash', prepareArgs, { IMAGE_NAME: 'local/test' }).includes('--tag local/test:2.3.4'));
+  build('bash', prepareArgs, {}, 42);
+} finally {
+  rmSync(cwd, { recursive: true, force: true });
 }
 
 console.log('Release image order check passed: failed push does not bump beacon/config.yaml');

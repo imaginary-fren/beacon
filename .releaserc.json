@@ -1,5 +1,6 @@
 {
   "branches": ["main"],
+  "tagFormat": "v${version}",
   "plugins": [
     "@semantic-release/commit-analyzer",
     "@semantic-release/release-notes-generator",
@@ -10,7 +11,7 @@
       "prepareCmd": "bash scripts/prepare-addon-release.sh \"${nextRelease.version}\""
     }],
     ["@semantic-release/git", {
-      "assets": ["CHANGELOG.md", "beacon/CHANGELOG.md", "beacon/config.yaml", "package.json"],
+      "assets": ["CHANGELOG.md", "beacon/CHANGELOG.md", "beacon/config.yaml"],
       "message": "release: ${nextRelease.version}\n\n${nextRelease.notes}\n\nCo-Authored-By: claude-flow <ruv@ruv.net>"
     }],
     "@semantic-release/github"

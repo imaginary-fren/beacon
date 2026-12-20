@@ -7,13 +7,13 @@
 <h3 align="center">Your family's daily signal</h3>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fasachs01%2Fbeacon"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add to Home Assistant" /></a>
+  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fimaginary-fren%2Fbeacon"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add to Home Assistant" /></a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
-  <a href="https://github.com/asachs01/beacon/releases"><img src="https://img.shields.io/github/v/release/asachs01/beacon" alt="Version" /></a>
-  <a href="https://github.com/asachs01/beacon/stargazers"><img src="https://img.shields.io/github/stars/asachs01/beacon" alt="Stars" /></a>
+  <a href="https://github.com/imaginary-fren/beacon/releases"><img src="https://img.shields.io/github/v/release/imaginary-fren/beacon" alt="Version" /></a>
+  <a href="https://github.com/imaginary-fren/beacon/stargazers"><img src="https://img.shields.io/github/stars/imaginary-fren/beacon" alt="Stars" /></a>
   <a href="https://github.com/sponsors/asachs01"><img src="https://img.shields.io/badge/sponsor-♥-ea4aaa.svg" alt="GitHub Sponsors" /></a>
   <a href="https://buymeacoffee.com/aaronsachs"><img src="https://img.shields.io/badge/buy%20me%20a%20coffee-☕-yellow.svg" alt="Buy Me A Coffee" /></a>
 </p>
@@ -68,22 +68,35 @@ Skylight Calendar is a polished wall calendar that charges for hardware **and** 
 
 The fastest way to get started is the one-click button:
 
-[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fasachs01%2Fbeacon)
+[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fimaginary-fren%2Fbeacon)
 
 Or install manually:
 
 1. In Home Assistant, go to **Settings > Add-ons > Add-on Store**
 2. Click the overflow menu (**...**) and select **Repositories**
-3. Add: `https://github.com/asachs01/beacon`
+3. Add: `https://github.com/imaginary-fren/beacon`
 4. Find **Beacon** in the store and click **Install**
 5. Start the add-on and click **Open Web UI**
 
 > **Tip:** For the best experience on a wall-mounted tablet, enable **Show in sidebar** in the add-on's Info tab so Beacon is one tap away.
 
+### Standalone Docker
+
+This fork of [Aaron Sachs’s Beacon](https://github.com/asachs01/beacon) retains the [MIT licence](https://github.com/imaginary-fren/beacon/blob/main/LICENSE). It publishes its own image to `ghcr.io/imaginary-fren/beacon`. Wait for a successful [release](https://github.com/imaginary-fren/beacon/releases) before installing. Use the release number without the leading `v` to pin the image.
+
+For a new installation on a trusted LAN, run the following after the first release. Add `--env-file .env` before the image for Home Assistant integration.
+
+```bash
+docker run -d --name beacon --restart unless-stopped -p 3000:3000 \
+  -v beacon-data:/data ghcr.io/imaginary-fren/beacon:latest
+```
+
+**Already running Beacon?** Follow the [standalone Docker and Proxmox upgrade guide](https://github.com/imaginary-fren/beacon/blob/main/docs/proxmox.md) to back up your existing data and reuse your mounts and settings.
+
 ### Standalone / Development
 
 ```bash
-git clone https://github.com/asachs01/beacon.git
+git clone https://github.com/imaginary-fren/beacon.git
 cd beacon
 npm install
 npm run dev
@@ -91,7 +104,7 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173) in your browser. Beacon works fully without Home Assistant — calendars, lists, and tasks are stored locally in the browser.
 
-From [v1.50.1](https://github.com/asachs01/beacon/releases/tag/v1.50.1), a standalone Docker container can also connect to Home Assistant when you set `HA_URL` (the base address, with no `/api`) and `HA_TOKEN` (a long-lived access token). Do not set `SUPERVISOR_TOKEN` in that mode. See the [deployment guide](https://beaconfamily.app/docs/getting-started/deployment/).
+From [v1.50.1](https://github.com/asachs01/beacon/releases/tag/v1.50.1), a standalone Docker container can also connect to Home Assistant when you set `HA_URL` (the base address, with no `/api`) and `HA_TOKEN` (a long-lived access token). Do not set `SUPERVISOR_TOKEN` in that mode. See the [deployment guide](https://github.com/imaginary-fren/beacon/blob/main/docs-site/src/content/docs/getting-started/deployment.mdx).
 
 From [v1.54.0](https://github.com/asachs01/beacon/releases/tag/v1.54.0), a device that opens Beacon directly on its port (Docker, standalone, or a hand-mapped add-on port) pairs once with the family PIN or a 6-digit code. Opening Beacon from the Home Assistant sidebar, and the Android app's built-in dashboard, do not pair. `HA_BROWSER_TOKEN` is ignored. Automations and `rest_command`s send `Authorization: !secret beacon_token` (the add-on writes it to `secrets.yaml` automatically; on standalone, create one under Settings → Devices → Create access token and add it before restarting Home Assistant). Settings → Devices has Rotate pairing code. From [v1.54.3](https://github.com/asachs01/beacon/releases/tag/v1.54.3), the public `runtime-config.js` file contains the family name, theme, and auto dark mode setting; it never contains a token. Update to [v1.54.3](https://github.com/asachs01/beacon/releases/tag/v1.54.3) or later. Advisory: [GHSA-rj98-fx8p-896h](https://github.com/asachs01/beacon/security/advisories/GHSA-rj98-fx8p-896h). See the [pairing guide](https://beaconfamily.app/docs/getting-started/pairing/).
 
@@ -120,7 +133,7 @@ Additional settings (themes, family members, chores, calendar sources, list prov
 - [TypeScript](https://www.typescriptlang.org/) -- Type safety
 - [Vite](https://vitejs.dev/) -- Build tool
 - [Home Assistant](https://www.home-assistant.io/) -- Smart home platform
-- [Capacitor](https://capacitorjs.com/) -- Android app (signed APK on each release) and iOS project scaffolding
+- [Capacitor](https://capacitorjs.com/) -- Android app (signed APK when signing is configured) and iOS project scaffolding
 - [Lucide](https://lucide.dev/) -- Icons
 - [date-fns](https://date-fns.org/) -- Date utilities
 

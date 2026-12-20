@@ -51,13 +51,17 @@ describe('what\'s new notes', () => {
   it('uses the GitHub payload when the API responds', async () => {
     const result = await loadWhatsNew({
       changelogText: fixtureChangelog,
-      fetchImpl: async () => new Response(JSON.stringify([
-        {
-          tag_name: 'v9.9.9',
-          published_at: '2026-01-02T03:04:05Z',
-          body: 'Hello from GitHub',
-        },
-      ]), { status: 200 }),
+      fetchImpl: async (url) => {
+        const repo = process.env.GITHUB_REPOSITORY || 'imaginary-fren/beacon';
+        expect(String(url)).toBe(`https://api.github.com/repos/${repo}/releases?per_page=20`);
+        return new Response(JSON.stringify([
+          {
+            tag_name: 'v9.9.9',
+            published_at: '2026-01-02T03:04:05Z',
+            body: 'Hello from GitHub',
+          },
+        ]), { status: 200 });
+      },
     });
     expect(result.source).toBe('github');
     expect(result.releases).toEqual([
