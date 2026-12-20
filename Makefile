@@ -1,7 +1,7 @@
 .PHONY: dev build lint typecheck docker-build docker-push clean cap-sync cap-ios cap-android
 
-IMAGE := ghcr.io/asachs01/beacon
-TAG   := $(shell grep '^version:' config.yaml | sed 's/version: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/')
+IMAGE ?= $(shell awk '/^image:/ {print $$2}' beacon/config.yaml)
+TAG   ?= $(shell awk '/^version:/ {gsub(/"/, "", $$2); print $$2}' beacon/config.yaml)
 
 ## Development server
 dev:
@@ -26,16 +26,11 @@ docker-build:
 		--tag $(IMAGE):$(TAG) \
 		--tag $(IMAGE):latest \
 		--load \
-		.
+		beacon/
 
 ## Push Docker image to GHCR
 docker-push:
-	docker buildx build \
-		--platform linux/amd64,linux/arm64,linux/arm/v7 \
-		--tag $(IMAGE):$(TAG) \
-		--tag $(IMAGE):latest \
-		--push \
-		.
+	IMAGE_NAME="$(IMAGE)" bash scripts/publish-addon-image.sh "$(TAG)"
 
 ## Sync web build to native platforms
 cap-sync:

@@ -9,14 +9,14 @@
 ## Learnings - 2026-03-29
 
 ### Dual-Directory Structure
-The only Home Assistant add-on manifest is `beacon/config.yaml`. It sets `image: ghcr.io/asachs01/beacon`, so Supervisor pulls the prebuilt image instead of building on the device. Do not add a second `config.yaml` / `config.yml` / `config.json` with `slug: beacon` anywhere else in the tree. Supervisor globs all of them, and a duplicate slug is last-write-wins.
+The only Home Assistant add-on manifest is `beacon/config.yaml`. It sets `image: ghcr.io/imaginary-fren/beacon`, so Supervisor pulls the prebuilt image instead of building on the device. Do not add a second `config.yaml` / `config.yml` / `config.json` with `slug: beacon` anywhere else in the tree. Supervisor globs all of them, and a duplicate slug is last-write-wins.
 
 Keep `init: false`. The runtime image is `ghcr.io/hassio-addons/base`, whose s6-overlay must be PID 1. There is no `build.yaml`; that file is deprecated. The base image is `ARG BUILD_FROM` in the Dockerfile, and the release publish passes it again as a build-arg.
 
 After ANY source change, sync the add-on copy:
 ```bash
 rsync -av --delete src/ beacon/src/
-cp Dockerfile run.sh CHANGELOG.md beacon/
+cp Dockerfile run.sh LICENSE CHANGELOG.md beacon/
 ```
 
 The published image is built from `beacon/` (`scripts/publish-addon-image.sh` and `build-addon.yml`). The root Dockerfile is kept identical so a root-context `docker build` still works. Anything that Dockerfile `COPY`s, including `custom_intents/` and `custom_sentences/`, must exist at the repo root as well:

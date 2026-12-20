@@ -15,7 +15,7 @@ export interface WhatsNew {
   releases: ReleaseNote[];
 }
 
-const REPO = 'asachs01/beacon';
+const REPO = process.env.GITHUB_REPOSITORY || 'imaginary-fren/beacon';
 const LIMIT = 20;
 
 export function parseChangelog(markdown: string, limit = LIMIT): ReleaseNote[] {

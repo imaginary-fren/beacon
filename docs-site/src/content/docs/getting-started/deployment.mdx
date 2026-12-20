@@ -16,7 +16,7 @@ The simplest deployment. See [Getting Started](/docs/getting-started/installatio
 
 **How it works under the hood:**
 
-Home Assistant pulls `ghcr.io/asachs01/beacon` for the version in `beacon/config.yaml`. It does not build the add-on on the device. CI builds that image from `beacon/Dockerfile` before the version is published.
+Home Assistant pulls `ghcr.io/imaginary-fren/beacon` for the version in `beacon/config.yaml`. It does not build the add-on on the device. CI builds that image from `beacon/Dockerfile` before the version is published.
 
 1. The Dockerfile uses a two-stage build:
    - **Build stage**: Node.js 20 Alpine builds the Vite/React app (`npm ci && npm run build`)
@@ -53,6 +53,8 @@ The [Home sensors](/docs/features/home-sensors/) card (Beacon **1.53.0** or late
 
 From Beacon **1.54.0**, every device that opens a standalone Beacon pairs once. The pairing code is printed in the container log at startup. See [Pairing a device](/docs/getting-started/pairing/).
 
+For an existing standalone installation, see the [Docker and Proxmox upgrade guide](https://github.com/imaginary-fren/beacon/blob/main/docs/proxmox.md). For new installations, wait for the first successful fork release. Pin the published numeric version in place of `latest` for reproducible deployments.
+
 ### Basic deployment
 
 ```bash
@@ -66,7 +68,7 @@ docker run -d \
   -e FAMILY_NAME="Sachs" \
   -e THEME="midnight" \
   -e WEATHER_ENTITY="weather.home" \
-  ghcr.io/asachs01/beacon:latest
+  ghcr.io/imaginary-fren/beacon:latest
 ```
 
 To keep the token out of your shell history, put `HA_URL` and `HA_TOKEN` in a `.env` file (do not commit it) and replace the two `-e HA_URL` / `-e HA_TOKEN` lines with `--env-file .env`.
@@ -79,7 +81,7 @@ To keep the token out of your shell history, put `HA_URL` and `HA_TOKEN` in a `.
 version: "3.8"
 services:
   beacon:
-    image: ghcr.io/asachs01/beacon:latest
+    image: ghcr.io/imaginary-fren/beacon:latest
     container_name: beacon
     restart: unless-stopped
     ports:
@@ -106,7 +108,7 @@ Put the long-lived access token in a `.env` file next to the Compose file as `HA
 ### Building from source
 
 ```bash
-git clone https://github.com/asachs01/beacon.git
+git clone https://github.com/imaginary-fren/beacon.git
 cd beacon
 docker build -t beacon .
 docker run -d --name beacon -p 3000:3000 \

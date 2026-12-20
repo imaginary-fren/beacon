@@ -14,9 +14,7 @@ order: 6
 2. If you don't see an update yet, open the add-on store, then use the menu in the top-right corner and choose **Check for updates**.
 3. Click **Update**. Leave **Create backup before updating** turned on if Home Assistant offers it, so you can roll back.
 
-From **1.43.2** on, Home Assistant pulls a prebuilt image from GitHub Container Registry (`ghcr.io/asachs01/beacon`) instead of building the add-on on your machine, so updates are a quick download. The image is published for 64-bit Intel/AMD, 64-bit ARM, and 32-bit ARM before that version shows up as an update.
-
-**Coming from 1.43.1 or earlier?** Your first update after 1.43.2 swaps the image Home Assistant built on your machine for the downloaded one. It's a one-time change that happens automatically. Your settings, family members, chores and meal plans carry over.
+Home Assistant pulls the prebuilt `ghcr.io/imaginary-fren/beacon` image for installations from [this repository](https://github.com/imaginary-fren/beacon). An installation from another repository may have a different add-on identity. Back up before switching repositories and verify the data before removing the original installation.
 
 Home Assistant has deprecated 32-bit ARM (`armv7`). Beacon no longer lists it as a supported architecture. This release still publishes a `linux/arm/v7` image so an existing 32-bit ARM install can finish updating. Future releases may drop that image.
 
@@ -26,27 +24,25 @@ From **1.48.0**, existing meals are kept, and `beacon_meal_plans.json` is backed
 
 ### Docker
 
+For standalone `docker run`, follow the [Proxmox and Docker instructions](https://github.com/imaginary-fren/beacon/blob/main/docs/proxmox.md). They include a backup and rollback procedure.
+
+For Compose, change only the existing Beacon service’s image to `ghcr.io/imaginary-fren/beacon:<version>`. Use a published release number without the leading `v`. Keep the existing environment, project name, networks, ports and volumes. In the same project directory, run the following for a service named `beacon`.
+
 ```bash
-docker pull ghcr.io/asachs01/beacon:latest
-docker stop beacon && docker rm beacon
-docker run -d --name beacon -p 3000:3000 \
-  -v beacon-data:/data \
-  -e HA_URL="http://YOUR_HA_IP:8123" \
-  -e HA_TOKEN="YOUR_HA_LONG_LIVED_TOKEN" \
-  ghcr.io/asachs01/beacon:latest
+docker compose pull beacon
+docker compose stop beacon
+# Stop any separate Beacon MCP writer and back up the full /data mount here.
+docker compose up -d --no-deps beacon
+docker compose ps beacon
 ```
-
-`HA_TOKEN` is a long-lived access token from Home Assistant (Profile → Long-Lived Access Tokens). `HA_URL` is the Home Assistant base URL reachable from the container, with no `/api` path. This `HA_URL` and `HA_TOKEN` setup needs Beacon **1.50.1** or later. To keep the token out of your shell history, put both variables in a `.env` file and replace the two `-e` lines with `--env-file .env`. See [Deployment](/docs/getting-started/deployment/#docker-standalone-deployment).
-
-Make sure the `-v beacon-data:/data` volume is there. Without it, removing the container deletes your Beacon data. With Docker Compose, run `docker compose pull && docker compose up -d`.
 
 ## Rolling back a bad update
 
 **Add-on:** Go to **Settings → System → Backups** and restore the backup Home Assistant made before the update. You can restore only the Beacon add-on rather than the whole system.
 
-**Docker:** Run a specific version tag instead of `latest`, for example `ghcr.io/asachs01/beacon:1.40.2`. Each release publishes that image before the version is offered. Older tags are on the [package page](https://github.com/asachs01/beacon/pkgs/container/beacon).
+**Docker:** Stop writers, preserve the latest data separately and restore the pre-upgrade backup into a separate volume for the previous image. See [Reward Shop upgrades and rollback](/docs/getting-started/deployment/#reward-shop-upgrades-and-rollback). Only use versions listed on the [fork’s package page](https://github.com/imaginary-fren/beacon/pkgs/container/beacon).
 
-If an update breaks something, please [open an issue](https://github.com/asachs01/beacon/issues). We'd much rather hear about it than have you quietly roll back.
+If an update breaks something, please [open an issue](https://github.com/imaginary-fren/beacon/issues). We'd much rather hear about it than have you quietly roll back.
 
 ## Finding the logs
 
@@ -63,7 +59,7 @@ When you file a bug, include your Beacon version, your Home Assistant version, t
 
 ### The update fails
 
-Updates pull `ghcr.io/asachs01/beacon:<version>`. If the pull fails, the Supervisor log names the registry error or the missing tag. Your installed version keeps running, so nothing is lost. Check that Home Assistant can reach `ghcr.io`, check for updates again, and if it still fails, open an issue with that log.
+Updates pull `ghcr.io/imaginary-fren/beacon:<version>`. If the pull fails, the Supervisor log names the registry error or the missing tag. Your installed version keeps running, so nothing is lost. Check that Home Assistant can reach `ghcr.io`, check for updates again, and if it still fails, open an issue with that log.
 
 ### The update finished but the screen looks the same or says it can't connect
 
@@ -100,4 +96,4 @@ Beacon can't reach Home Assistant, or Home Assistant has no `calendar.*` entitie
 
 ## Still stuck?
 
-If it's a question or a setup problem, ask in [Discussions Q&A](https://github.com/asachs01/beacon/discussions/categories/q-a). If something looks broken, [open an issue on GitHub](https://github.com/asachs01/beacon/issues) with the details above. We read every one.
+If it's a question or a setup problem, ask in [Discussions Q&A](https://github.com/asachs01/beacon/discussions/categories/q-a). If something looks broken, [open an issue on GitHub](https://github.com/imaginary-fren/beacon/issues) with the details above. We read every one.
