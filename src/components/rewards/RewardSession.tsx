@@ -8,6 +8,7 @@ const ACTIVITY_INTERVAL_MS = 15_000;
 
 function withActor(access: RewardAccess, actor: RewardActor | null): RewardAccess {
   const wallets = actor?.id === access.actor?.id && actor ? access.wallets : undefined;
+  if (!actor || actor.id !== access.actor?.id) access = { ...access, choreCatalogue: undefined };
   if (actor?.role === 'parent') return { ...access, actor, wallets, guest: null };
   return { ...access, actor, wallets, guest: actor ? null : access.guest, pendingCount: undefined, approvalTasks: undefined };
 }

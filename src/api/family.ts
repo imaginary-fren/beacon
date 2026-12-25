@@ -67,7 +67,8 @@ export function completionsForChoreDay(
   resetTime?: string | null,
   timeZone?: string | null,
 ): ChoreCompletion[] {
-  return completions.filter((completion) => choreDayKey(completion.completed_at, timeZone, resetTime) === day);
+  // Catalogue work counts toward earnings and streaks, independently of today’s assigned cards.
+  return completions.filter((completion) => !completion.catalogue_id && choreDayKey(completion.completed_at, timeZone, resetTime) === day);
 }
 
 /**

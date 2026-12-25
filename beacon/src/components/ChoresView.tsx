@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { Chore, FamilyMember, ROUTINE_PERIODS, Routine, STAR_CURRENCY, UNCREDITED_MEMBER_ID, formatChoreValue, groupChoresByPeriod } from '../types/family';
 import { choreEarnings, chorePayoutRange } from '../api/chore-earnings';
+import { CatalogueCards, CatalogueFields, ChoreCatalogue, useCatalogueActions } from './ChoreCatalogue';
 import { ChoreCard } from './ChoreCard';
 import { StreakBadge } from './StreakBadge';
 import { useChores } from '../hooks/useChores';
@@ -16,7 +17,7 @@ import { ProfileUnlock } from './rewards/ProfileUnlock';
 const CHORE_ICONS = ['🧹', '🍽️', '🐕', '🛏️', '📚', '🗑️', '👕', '🧺', '🪥', '🚿', '🧼', '💪'];
 const PERIOD_ICONS = { morning: '☀️', afternoon: '🌤️', evening: '🌙' };
 
-const EMPTY_CHORE_FORM = {
+const EMPTY_CHORE_FORM: Omit<Chore, 'id'> = {
   name: '',
   value_cents: 100,
   frequency: 'daily' as Chore['frequency'],
@@ -194,7 +195,9 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
   const { t } = useTranslation();
   const { members } = useFamily();
   const { settings } = useSettings();
-  const { access, supported } = useRewardSession();
+  const { access, supported, refresh: refreshAccess } = useRewardSession();
+  const [showCatalogue, setShowCatalogue] = useState(false);
+  const catalogueActions = useCatalogueActions();
   const canManage = !guestActive && (!access.managed || access.actor?.role === 'parent');
   const canOpenParentMode = !guestActive && supported && Boolean(onOpenParentMode);
   const [parentId, setParentId] = useState<string>();
@@ -251,6 +254,10 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
   const handleStartEdit = (chore: Chore) => {
     setNewChore({
       name: chore.name,
+      description: chore.description,
+      catalogue: chore.catalogue,
+      weekday: chore.weekday,
+      due_date: chore.due_date,
       value_cents: chore.value_cents,
       frequency: chore.frequency,
       max_completions: chore.max_completions || 1,
@@ -276,6 +283,7 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
     setFormError('');
     try {
       await operation();
+      if (access.managed) await refreshAccess();
       handleCloseForm();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not save that chore.');
@@ -290,6 +298,8 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
     if (!name) return;
 
     const chore = { ...newChore, name };
+    if (chore.weekday != null && (chore.frequency !== 'weekly' || chore.max_completions !== 1)) chore.weekday = null;
+    if (chore.due_date && chore.frequency !== 'once') chore.due_date = '';
     void saveForm(() => editingChore ? updateChore(editingChore.id, chore, editingChore) : addChore(chore));
   };
 
@@ -311,14 +321,19 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
     member,
     routines: groupChoresByPeriod(getChoresForMember(member.id)),
     progress: getMemberProgress(member.id),
+    claims: !guestActive && access.actor?.id === member.id
+      ? (access.choreCatalogue ?? []).filter((row) => row.memberId === member.id && row.status === 'claimed') : [],
     streak: getStreakForMember(member.id),
     balance: formatChoreValue(earnings.get(member.id) ?? 0, settings.currencySymbol)
       || (starRewards ? `0 ${STAR_CURRENCY}` : `${settings.currencySymbol}0.00`),
   }));
 
-  const unassignedChores = access.managed && !canManage && !guestActive ? [] : chores.filter((c) => c.assigned_to.length === 0);
-  const completedScheduledChores = canManage ? chores.filter((chore) => chore.frequency !== 'daily'
+  const unassignedChores = access.managed && !canManage && !guestActive ? [] : chores.filter((c) => !c.catalogue && c.assigned_to.length === 0);
+  const completedScheduledChores = canManage ? chores.filter((chore) => !chore.catalogue && chore.weekday == null && !chore.due_date && chore.frequency !== 'daily'
     && chore.assigned_to.some((id) => !getChoresForMember(id).some((due) => due.id === chore.id))) : [];
+
+  const catalogueProps = { chores, members, currency: settings.currencySymbol, actions: catalogueActions };
+  const catalogueOpen = supported && !guestActive && showCatalogue;
 
   const runCheckOff = (operation: Promise<unknown>) => {
     setActionError('');
@@ -363,6 +378,11 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
     <div className="chores-view">
       <header className="chores-view-header">
         <h1 className="chores-view-title">{t('chores.title')}</h1>
+        {supported && !guestActive && members.length > 0 && (
+          <button type="button" className="btn btn--secondary" onClick={() => setShowCatalogue(!showCatalogue)}>
+            {catalogueOpen ? 'Back to chores' : 'Chore Catalogue'}
+          </button>
+        )}
         {!guestActive && <RewardEntry members={members} />}
         {members.length > 0 && canManage && (
           <button
@@ -375,14 +395,15 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
           </button>
         )}
       </header>
-      {canOpenParentMode && access.actor?.role === 'child' && (
+      {!catalogueOpen && canOpenParentMode && access.actor?.role === 'child' && (
         <div className="chores-parent-shortcuts">
           {members.filter((member) => member.role === 'parent').map((member) => <span key={member.id}>{profileName(member)}</span>)}
         </div>
       )}
       {actionError && <p role="alert" className="reward-error">{actionError}</p>}
 
-      {members.length === 0 ? (
+      {!guestActive && catalogueActions.feedback}
+      {catalogueOpen ? <ChoreCatalogue {...catalogueProps} edit={handleStartEdit} /> : members.length === 0 ? (
         <div className="chores-empty">
           {t('chores.addMembersFirst')}
         </div>
@@ -419,7 +440,7 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
             className="chores-family-grid"
             style={{ '--member-count': memberChoreGroups.length } as React.CSSProperties}
           >
-          {memberChoreGroups.map(({ member, routines, progress, streak, balance }) => (
+          {memberChoreGroups.map(({ member, routines, progress, streak, balance, claims }) => (
             <section key={member.id} className="chores-member-col" aria-label={member.name}>
               <header className="chores-member-header">
                 <span
@@ -466,8 +487,9 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
               )}
 
               <div className="chores-member-col-list">
+                {claims.length > 0 && <CatalogueCards {...catalogueProps} rows={claims} />}
                 {progress.total === 0 ? (
-                  <div className="chores-member-empty">{t('chores.noChoresAssigned')}</div>
+                  claims.length === 0 && <div className="chores-member-empty">{t('chores.noChoresAssigned')}</div>
                 ) : ROUTINE_PERIODS.map((period) => {
                   const label = t(`settings.family.${period}`);
                   return (
@@ -681,6 +703,8 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
                   ))}
                 </div>
               </div>
+              {access.managed && canManage && <CatalogueFields chore={newChore}
+                change={(patch) => setNewChore((form) => ({ ...form, ...patch }))} />}
             </div>
 
             <div className="modal-footer">
