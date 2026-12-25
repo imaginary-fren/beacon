@@ -1,3 +1,10 @@
+# [1.56.0](https://github.com/imaginary-fren/beacon/compare/v1.55.0...v1.56.0) (2026-12-25)
+
+
+### Features
+
+* add profile-based chore catalogue claims and early completion ([cf89f5a](https://github.com/imaginary-fren/beacon/commit/cf89f5a8be8d68ab2e40a6b4ef81f0b5445ced68))
+
 # [1.55.0](https://github.com/imaginary-fren/beacon/compare/v1.54.9...v1.55.0) (2026-12-20)
 
 
