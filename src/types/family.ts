@@ -27,7 +27,29 @@ export interface FamilyMember {
   additional_calendar_entities?: string[];
 }
 
+export interface ChoreCatalogueSettings {
+  eligibility: 'child' | 'adult' | 'both';
+  allowReassignment: boolean;
+  /** Zero disables early completion or repeat availability, respectively. */
+  earlyDays: number;
+  repeatDays: number;
+}
+
+export interface ChoreOffer {
+  id: string;
+  choreId: string;
+  ownerId: string;
+  scheduledFor?: string;
+  availableOn?: string;
+  status: 'available' | 'claimed' | 'completed';
+  memberId?: string;
+}
+
 export interface Chore {
+  description?: string;
+  catalogue?: ChoreCatalogueSettings | null;
+  weekday?: number | null;
+  due_date?: string;
   id: string;
   name: string;
   assigned_to: string[]; // member IDs
@@ -60,6 +82,9 @@ export function memberCreditedForCompletion(
 }
 
 export interface ChoreCompletion {
+  catalogue_id?: string;
+  scheduled_for?: string;
+  scheduled_member_id?: string;
   chore_id: string;
   member_id: string;
   completed_at: string; // ISO date string for serialization

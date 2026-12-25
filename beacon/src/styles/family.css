@@ -972,9 +972,82 @@
   overflow: hidden;
 }
 
-.chores-view-header {
+.chore-catalogue {
+  overflow-y: auto;
+  min-height: 0;
+  color: var(--text-primary);
+}
+
+.chore-catalogue summary {
+  cursor: pointer;
+  padding: 14px 0;
+  font-weight: 600;
+}
+
+.catalogue-line, .chores-view-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.catalogue-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+
+.catalogue-cards:not(:empty) {
+  margin: 12px 0;
+}
+
+.catalogue-card, .catalogue-fields {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+}
+
+.catalogue-card strong {
+  flex: 1 1 100px;
+}
+
+.catalogue-card p {
+  margin: 0;
+}
+
+.catalogue-card .catalogue-line:last-child {
+  margin-top: auto;
+}
+
+.catalogue-hint {
+  margin-top: 12px;
+  font-size: 0.9rem;
+}
+
+.catalogue-card .chore-card-value {
+  font-size: 1rem;
+}
+
+.catalogue-card small, .catalogue-hint {
+  color: var(--text-secondary);
+}
+
+.catalogue-notice {
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.catalogue-line .btn, .chore-catalogue .btn, .catalogue-fields label {
+  min-height: 44px;
+}
+
+.chores-view-header {
   justify-content: space-between;
   margin-bottom: 20px;
   flex-shrink: 0;

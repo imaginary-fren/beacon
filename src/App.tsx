@@ -770,11 +770,11 @@ function BeaconApp() {
   // check-off uses the chore's assignee and the same `by: 'guest'` marker
   // as the Chores screen. An unassigned guest check-off has no member.
   const checklistScope = useMemo(() => ({
-    chores,
+    chores: choresApi.checklistChores,
     members,
     completions: completionsToday,
     guestActive: guest.active,
-  }), [chores, members, completionsToday, guest.active]);
+  }), [choresApi.checklistChores, members, completionsToday, guest.active]);
   const completedChoreIds = useMemo(
     () => checklistCompletedIds(checklistScope),
     [checklistScope],
@@ -996,7 +996,7 @@ function BeaconApp() {
             <DashboardView
               events={dashboardEvents}
               weather={weather}
-              chores={settings.choresEnabled ? chores : []}
+              chores={settings.choresEnabled ? checklistScope.chores : []}
               completedChoreIds={completedChoreIds}
               onToggleChore={handleToggleChore}
               guestCheckedChoreIds={guestCheckedChoreIds}
@@ -1195,7 +1195,7 @@ function BeaconApp() {
               </div>
               <CalendarSidebar
                 events={calendarEvents}
-                chores={settings.choresEnabled ? chores : []}
+                chores={settings.choresEnabled ? checklistScope.chores : []}
                 completedChoreIds={completedChoreIds}
                 onToggleChore={handleToggleChore}
                 guestCheckedChoreIds={guestCheckedChoreIds}

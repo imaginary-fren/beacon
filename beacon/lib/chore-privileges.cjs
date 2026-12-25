@@ -28,7 +28,7 @@ function memberProgress(memberId, chores, completions, localDate, timeZone, rese
     Array.isArray(completions) ? completions : [], localDate, timeZone, resetTime);
   const done = new Set();
   for (const completion of Array.isArray(completions) ? completions : []) {
-    if (!completion || completion.member_id !== memberId) continue;
+    if (!completion || completion.catalogue_id || completion.member_id !== memberId) continue;
     if (dayKey(completion.completed_at, timeZone, resetTime) !== localDate) continue;
     done.add(completion.chore_id);
   }

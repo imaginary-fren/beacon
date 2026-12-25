@@ -1,5 +1,5 @@
 import { getIngressBasePath, isAddOn } from '../utils/ha-env';
-import type { Chore, ChoreCompletion } from '../types/family';
+import type { Chore, ChoreCompletion, ChoreOffer } from '../types/family';
 import type { RewardRequest } from '../types/rewards';
 
 export interface RewardActor {
@@ -15,6 +15,7 @@ export interface RewardAccess {
   timeZone: string | null;
   currencySymbol?: string;
   actor: RewardActor | null;
+  choreCatalogue?: ChoreOffer[];
   wallets?: { memberId: string; initialized: boolean; available: number }[];
   guest?: { id: 'guest'; expiresAt: number | null } | null;
   guestConfigured?: boolean;

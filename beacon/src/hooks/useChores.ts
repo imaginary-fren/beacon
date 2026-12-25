@@ -5,7 +5,7 @@ import { choreDayKey } from '../api/date-keys';
 import { choreEarnings } from '../api/chore-earnings';
 import { Chore, ChoreCompletion, Streak, MemberEarnings } from '../types/family';
 import { useRewardSession } from '../components/rewards/RewardSession';
-import { dueChoresForMember } from '../../lib/chore-occurrences.cjs';
+import { choreIsDue, dueChoresForMember } from '../../lib/chore-occurrences.cjs';
 
 export function useChores() {
   const resetTime = useSyncExternalStore(subscribeChoreResetTime, getChoreResetTime, getChoreResetTime);
@@ -127,6 +127,17 @@ export function useChores() {
     [chores, completions, day, timeZone, resetTime]
   );
 
+  // Dashboard and calendar share a single checkbox. Keep legacy lists
+  // intact and hide catalogue slots that are not due on this chore day.
+  const checklistChores = useMemo(() => {
+    const early = new Set(completions.filter((entry) => entry.scheduled_for).map((entry) => entry.chore_id));
+    return chores.flatMap((chore) => {
+      if (!chore.catalogue && chore.weekday == null && !chore.due_date && !early.has(chore.id)) return [chore];
+      const assigned_to = chore.assigned_to.filter((id) => choreIsDue(chore, id, completions, day, timeZone, resetTime));
+      return assigned_to.length ? [{ ...chore, assigned_to }] : [];
+    });
+  }, [chores, completions, day, timeZone, resetTime]);
+
   const getMemberProgress = useCallback(
     (memberId: string): { completed: number; total: number } => {
       const memberChores = getChoresForMember(memberId);
@@ -149,6 +160,7 @@ export function useChores() {
 
   return {
     chores,
+    checklistChores,
     completions,
     completionsToday,
     resetTime,

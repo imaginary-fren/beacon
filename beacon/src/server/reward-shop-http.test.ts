@@ -436,3 +436,84 @@ describe('Reward Shop HTTP permissions and persistence', () => {
     expect(await view()).toMatchObject({ currencySymbol: '⭐', wallet: { available: 2, reserved: 0 } });
   });
 });
+
+describe('Chore Catalogue HTTP', () => {
+  it('enforces role, visibility and claim ownership on the server, including regular check-off attempts', async () => {
+    const { url } = await fixture();
+    const device = await pair(url);
+    const parent = await unlock(url, device, 'parent', '1346');
+    const child = await unlock(url, device, 'alex', '8961');
+    const post = (action: string, body: object, profile = parent) => call(url, shop + action, keyed(body), device, profile);
+    const offers = async (profile: string) => (await (await call(url, shop + 'access', undefined, device, profile)).json()).choreCatalogue;
+    expect((await post('configure', { enabled: false })).ok).toBe(true);
+    const catalogue = { eligibility: 'adult', earlyDays: 0, repeatDays: 0, allowReassignment: false };
+    const changes = { name: 'Prune', assigned_to: [], frequency: 'once', value_cents: 400, catalogue };
+    const create = { operation: 'create', id: 'prune', changes };
+    expect((await post('chore-edit', create, child)).status).toBe(403);
+    const { chore } = await (await post('chore-edit', create)).json();
+    const [{ id }] = await offers(parent);
+    expect(await offers(child)).toEqual([]);
+    const claim = { operation: 'claim', id };
+    expect((await post('chore-claim', claim, child)).status).toBe(403);
+    expect((await post('chore-claim', { ...claim, memberId: 'parent', role: 'parent' }, child)).status).toBe(403);
+    for (const profile of [child, parent]) {
+      expect((await post('chore', { choreId: 'prune', memberId: 'alex' }, profile)).status).toBe(403);
+    }
+    expect((await post('chore-claim', claim)).ok).toBe(true);
+    const edit = { operation: 'update', id: chore.id, expected: chore, changes: { catalogue: { ...catalogue, eligibility: 'child' } } };
+    const updated = await (await post('chore-edit', edit)).json();
+    expect(await offers(parent)).toEqual([]);
+    expect((await post('chore-claim', { operation: 'complete', id })).status).toBe(403);
+    expect((await post('chore-claim', claim, child)).ok).toBe(true);
+    expect((await post('chore-edit', { ...edit, expected: updated.chore, changes: { catalogue: null } })).ok).toBe(true);
+    expect(await offers(child)).toEqual([]);
+    expect((await post('chore-claim', claim, child)).status).toBe(403);
+  });
+
+  it('serializes two devices, persists the winning claim, credits once and retains approval on spending', async () => {
+    const { url, data } = await fixture();
+    const devices = [await pair(url), await pair(url)];
+    const parent = await unlock(url, devices[0], 'parent', '1346');
+    const admin = (action: string, body: object) => call(url, shop + action, keyed(body), devices[0], parent);
+    await admin('configure', { enabled: true });
+    const users = ['alex', 'jules'];
+    const pins = ['8961', '5723'];
+    for (const childId of users) await admin('opening', { childId, mode: 'zero' });
+    const reward = await (await admin('catalogue', { name: 'Treat', cost: 2, category: 'Treats', eligibleIds: [], requiresApproval: true })).json();
+    expect((await admin('chore-edit', { operation: 'create', id: 'plants', changes: {
+      name: 'Plants', assigned_to: [], frequency: 'daily', value_cents: 300,
+      catalogue: { eligibility: 'both', earlyDays: 0, repeatDays: 0, allowReassignment: false },
+    } })).ok).toBe(true);
+    let origin = url;
+    const profiles = await Promise.all(users.map((id, i) => unlock(origin, devices[i], id, pins[i])));
+    const read = async (i: number) => (await call(origin, shop + 'access', undefined, devices[i], profiles[i])).json();
+    const [{ id }] = (await read(0)).choreCatalogue;
+    const post = (i: number, operation: string, key = randomUUID()) =>
+      call(origin, shop + 'chore-claim', { id, operation, key }, devices[i], profiles[i]);
+    const attempts = await Promise.all([post(0, 'claim'), post(1, 'claim')]);
+    expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = attempts.findIndex((r) => r.ok);
+    const other = 1 - winner;
+    expect((await read(other)).choreCatalogue[0]).toMatchObject({ status: 'claimed', memberId: users[winner] });
+    expect((await post(other, 'release')).status).toBe(403);
+    expect((await post(other, 'complete')).status).toBe(403);
+    expect((await post(winner, 'release')).ok).toBe(true);
+    expect((await post(other, 'claim')).ok).toBe(true);
+    await stop();
+    origin = await boot(data);
+    profiles[other] = await unlock(origin, devices[other], users[other], pins[other]);
+    expect((await read(other)).choreCatalogue[0].status).toBe('claimed');
+    const key = randomUUID();
+    const repeated = await Promise.all([post(other, 'complete', key), post(other, 'complete', key)]);
+    expect(repeated.every((r) => r.ok)).toBe(true);
+    expect((await post(other, 'complete')).status).toBe(403);
+    expect((await post(other, 'claim')).status).toBe(409);
+    const access = await read(other);
+    expect(access.wallets[0].available).toBe(3);
+    expect(access.choreCatalogue[0].status).toBe('completed');
+    const history = await (await call(origin, '/beacon-data/beacon_completions', undefined, devices[other])).json();
+    expect(history).toEqual([expect.objectContaining({ catalogue_id: id, member_id: users[other], value_at_completion_cents: 300 })]);
+    const request = await call(origin, shop + 'request', keyed({ rewardId: reward.id }), devices[other], profiles[other]);
+    expect(await request.json()).toMatchObject({ status: 'pending', price: 2 });
+  });
+});
