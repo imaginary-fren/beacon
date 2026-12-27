@@ -1,3 +1,10 @@
+# [1.57.0](https://github.com/imaginary-fren/beacon/compare/v1.56.1...v1.57.0) (2026-12-27)
+
+
+### Features
+
+* **chores:** open Reward Shop and Chore Catalogue in Kids Mode ([#11](https://github.com/imaginary-fren/beacon/issues/11)) ([fadec14](https://github.com/imaginary-fren/beacon/commit/fadec14c5df96681e9fd8e6965faf836b474ea49))
+
 ## [1.56.1](https://github.com/imaginary-fren/beacon/compare/v1.56.0...v1.56.1) (2026-12-27)
 
 
