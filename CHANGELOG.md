@@ -1,3 +1,10 @@
+## [1.56.1](https://github.com/imaginary-fren/beacon/compare/v1.56.0...v1.56.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* show and complete catalogue claims in Chores and Kids Mode ([787823a](https://github.com/imaginary-fren/beacon/commit/787823aad54b4c1a4bbe2ddb93cb949e4f1ed158))
+
 # [1.56.0](https://github.com/imaginary-fren/beacon/compare/v1.55.0...v1.56.0) (2026-12-25)
 
 
