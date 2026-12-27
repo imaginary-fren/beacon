@@ -6,12 +6,14 @@ import { RewardShop } from './RewardShop';
 import { useRewardSession } from './RewardSession';
 import { ProfileUnlock } from './ProfileUnlock';
 
-export function RewardShopPanel({ members, memberId, animations, onClose }: {
+export function RewardShopPanel({ members, memberId, animations, onClose, kids }: {
   members: FamilyMember[]; memberId?: string; animations?: boolean; onClose: () => void;
+  kids?: { child: FamilyMember; onSwitch: () => void };
 }) {
   const { access, refresh } = useRewardSession();
-  const actorId = access.actor?.role === 'child' ? access.actor.id : null;
-  const member = members.find((entry) => entry.id === actorId);
+  const kidsId = kids?.child.id;
+  const member = kids?.child ?? members.find((entry) => entry.id === access.actor?.id && access.actor?.role === 'child');
+  const actorId = member?.id;
   const [selecting, setSelecting] = useState(!member);
   const [loaded, setLoaded] = useState<{ id: string; view: RewardShopView } | null>(null);
   const [error, setError] = useState('');
@@ -22,14 +24,17 @@ export function RewardShopPanel({ members, memberId, animations, onClose }: {
     if (!actorId || !access.enabled || selecting) return;
     const serial = ++generation.current;
     try {
-      const view = await rewardApi<RewardShopView>('view');
+      const view = kidsId ? await rewardApi<RewardShopView>('kids-view', { memberId: kidsId })
+        : await rewardApi<RewardShopView>('view');
       if (serial !== generation.current) return;
       setLoaded({ id: actorId, view });
       setError('');
     } catch (problem) {
+      if (serial !== generation.current) return;
+      if (kidsId) setLoaded(null);
       setError(problem instanceof Error ? problem.message : 'Could not load your rewards.');
     }
-  }, [actorId, access.enabled, selecting]);
+  }, [actorId, kidsId, access.enabled, selecting]);
 
   useEffect(() => {
     void reload();
@@ -43,11 +48,12 @@ export function RewardShopPanel({ members, memberId, animations, onClose }: {
     };
   }, [reload, access.revision]);
 
-  const act = async (action: string, input: object) => {
+  const act = async (action: 'request' | 'transition' | 'goal', input: object) => {
     const serialized = JSON.stringify(input);
     const key = retry?.action === action && retry.input === serialized ? retry.key : newRewardKey();
     setRetry({ action, input: serialized, key });
-    await rewardOperation(action, input, key);
+    if (kidsId) await rewardOperation('kids-' + action, { ...input, memberId: kidsId }, key);
+    else await rewardOperation(action, input, key);
     setRetry(null);
     await reload();
     await refresh();
@@ -57,14 +63,18 @@ export function RewardShopPanel({ members, memberId, animations, onClose }: {
     return (
       <div className="reward-shop reward-gate" aria-label="Reward Shop">
         {selecting || !member ? <ProfileUnlock members={members} memberId={memberId} role="child" onClose={onClose}
-          onUnlocked={() => setSelecting(false)} /> : <><button onClick={onClose}>Back</button><p role={error ? 'alert' : 'status'}>{error || 'Opening your Reward Shop…'}</p></>}
+          onUnlocked={() => setSelecting(false)} /> : <>
+            {kids && <strong>{kids.child.name}</strong>}
+            <button onClick={onClose}>Back</button>
+            <p role={error ? 'alert' : 'status'}>{error || 'Opening your Reward Shop…'}</p>
+          </>}
       </div>
     );
   }
 
   return <RewardShop key={member.id} member={member} view={loaded.view} currencySymbol={loaded.view.currencySymbol ?? access.currencySymbol ?? STAR_CURRENCY}
     hideUnaffordable={loaded.view.hideUnaffordable} animations={animations}
-    onClose={onClose} onSwitch={() => setSelecting(true)}
+    onClose={onClose} onSwitch={kids?.onSwitch ?? (() => setSelecting(true))}
     onRequest={(rewardId) => act('request', { rewardId })}
     onCancel={(id) => act('transition', { id, status: 'cancelled' })}
     onGoal={(rewardId) => act('goal', { rewardId })}

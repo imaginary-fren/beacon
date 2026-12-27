@@ -20,6 +20,107 @@ function Display({ onExit }: { onExit: () => void }) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Kids Mode', () => {
+  it('requests rewards, checks status and switches wallets without unlocking a profile', async () => {
+    vi.stubGlobal('__BEACON_CONFIG__', {});
+    const writes: object[] = [];
+    const unlocked = vi.fn();
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (url.endsWith('/unlock')) unlocked();
+      if (url.endsWith('/access')) return Response.json({ managed: true, enabled: true, kidsMode: true, actor: null, revision: writes.length });
+      if (url.endsWith('/kids-request')) {
+        writes.push(body);
+        return Response.json({});
+      }
+      if (url.endsWith('/kids-view')) {
+        const sam = body.memberId === 'sam';
+        const pending = sam && writes.length > 0;
+        return Response.json({
+          wallet: { initialized: true, available: sam ? pending ? 3 : 5 : 10, reserved: pending ? 2 : 0, earned: 0, spent: 0, refunded: 0 },
+          offers: sam ? [{ id: 'movie', category: 'Treats', name: 'Movie night', cost: 2 }] : [],
+          requests: pending ? [{ id: 'request', rewardId: 'movie', rewardName: 'Movie night', price: 2, status: 'pending' }] : [],
+          transactions: [], goal: null,
+        });
+      }
+      return Response.json([]);
+    });
+    const exit = vi.fn();
+    render(<RewardSessionProvider enabled><Display onExit={exit} /></RewardSessionProvider>);
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    click('Sam');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reward Shop' }));
+    expect(await screen.findByText('Sam’s adventure')).toBeInTheDocument();
+    expect(screen.getByText('🐻')).toBeInTheDocument();
+    expect(screen.getByText('5 ⭐')).toBeInTheDocument();
+    click('Get reward');
+    const confirm = screen.getByRole('button', { name: 'Confirm request' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await screen.findByText('2 ⭐ reserved');
+    expect(writes).toEqual([{ memberId: 'sam', rewardId: 'movie', key: expect.any(String) }]);
+    click('My Rewards');
+    expect(screen.getByText('Waiting for a parent · 2 ⭐')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    click('Switch profile');
+    expect(screen.queryByText('Parent')).toBeNull();
+    click('Lou');
+    expect(await screen.findByText('Lou’s adventure')).toBeInTheDocument();
+    expect(screen.getByText('🌵')).toBeInTheDocument();
+    expect(screen.getByText('10 ⭐')).toBeInTheDocument();
+    expect(screen.queryByText('Movie night')).toBeNull();
+    click('Back');
+    expect(screen.getByText('Lou')).toBeInTheDocument();
+    click('Back to dashboard');
+    expect(exit).toHaveBeenCalledOnce();
+    expect(unlocked).not.toHaveBeenCalled();
+  });
+
+  it('claims and completes from the catalogue with the shop closed and refreshes the child board', async () => {
+    vi.stubGlobal('__BEACON_CONFIG__', {});
+    const writes: object[] = [];
+    const chores = [{ id: 'open', name: 'Dishes', assigned_to: [], frequency: 'once', value_cents: 100,
+      catalogue: { eligibility: 'child', earlyDays: 0, repeatDays: 0, allowReassignment: false } }];
+    let offer: ChoreOffer = { id: 'extra', choreId: 'open', status: 'available', ownerId: '' };
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/access')) return Response.json({ managed: true, enabled: false, kidsMode: true, actor: null,
+        revision: writes.length, choreBoard: offer.memberId ? [offer] : [] });
+      if (url.endsWith('/beacon_chores')) return Response.json(chores);
+      if (url.endsWith('/kids-catalogue')) return Response.json([offer]);
+      if (url.endsWith('/kids-chore-claim')) {
+        const body = JSON.parse(String(init?.body));
+        writes.push(body);
+        offer = { ...offer, status: body.operation === 'claim' ? 'claimed' : 'completed', memberId: body.memberId };
+        return Response.json({});
+      }
+      return Response.json([]);
+    });
+    render(<RewardSessionProvider enabled><Display onExit={vi.fn()} /></RewardSessionProvider>);
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    click('Sam');
+    expect(screen.queryByRole('button', { name: 'Reward Shop' })).toBeNull();
+    click('Chore Catalogue');
+    fireEvent.click(await screen.findByRole('button', { name: 'Claim' }));
+    await screen.findByText('Claimed by you');
+    expect(screen.queryByText(/Manage catalogue/)).toBeNull();
+    click('Switch profile');
+    click('Lou');
+    await screen.findByText('Claimed by Sam');
+    expect(screen.getByText('🌵')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
+    click('Switch profile');
+    click('Sam');
+    const complete = await screen.findByRole('button', { name: 'Complete' });
+    fireEvent.click(complete);
+    fireEvent.click(complete);
+    await screen.findByText('Completed by you');
+    expect(writes).toEqual(['claim', 'complete'].map((operation) => ({
+      operation, id: 'extra', memberId: 'sam', key: expect.any(String),
+    })));
+    click('Back to chores');
+    expect(screen.getByRole('button', { name: 'Dishes · Catalogue' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('Profile PIN')).toBeNull();
+  });
+
   it('shows each child’s catalogue work without a PIN and separates a future slot from today’s task', async () => {
     vi.stubGlobal('__BEACON_CONFIG__', {});
     const catalogue = { eligibility: 'child', earlyDays: 1, repeatDays: 0, allowReassignment: true };
