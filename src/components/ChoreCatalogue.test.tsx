@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rewardApi, rewardOperation, type RewardAccess } from '../api/reward-shop';
 import { type Chore, type ChoreOffer } from '../types/family';
@@ -76,5 +76,58 @@ describe('Chore Catalogue board', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Already claimed');
     expect(await screen.findByText('Claimed by a family member')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
+  });
+
+  it('adds an adult’s early claim to progress immediately, keeps the assigned slot separate and persists completion', async () => {
+    const parent = { ...member, id: 'pat', name: 'Pat', role: 'parent' };
+    localStorage.setItem('beacon_family_members', JSON.stringify([member, parent]));
+    const daily = { ...chore, id: 'bins', name: 'Bins', assigned_to: ['pat'], frequency: 'daily',
+      catalogue: { ...chore.catalogue, earlyDays: 1 } };
+    localStorage.setItem('beacon_chores', JSON.stringify([daily]));
+    const upcoming = { ...offers[1], ownerId: 'pat', scheduledFor: '2099-01-01' };
+    access = { ...access, actor: { id: 'pat', role: 'parent', expiresAt: Date.now() + 60_000 },
+      choreCatalogue: [upcoming], choreBoard: [] };
+    vi.mocked(rewardOperation).mockImplementation(async (_action, body) => {
+      const status = (body as { operation: string }).operation === 'claim' ? 'claimed' : 'completed';
+      const row: ChoreOffer = { ...upcoming, status, memberId: 'pat' };
+      access = { ...access, revision: access.revision + 1, choreCatalogue: [row], choreBoard: [row] };
+    });
+    const view = open();
+    fireEvent.click(button('Chore Catalogue'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Claim' }));
+    await screen.findByText('Claimed · Bins');
+    fireEvent.click(button('Back to chores'));
+    const pat = within(screen.getByRole('region', { name: 'Pat' }));
+    expect(pat.getByText('0 / 2')).toBeInTheDocument();
+    expect(pat.getByText('Scheduled for Pat · 2099-01-01')).toBeInTheDocument();
+    expect(pat.getByText('2 ⭐')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Alex' })).queryByText('Bins')).toBeNull();
+    fireEvent.click(pat.getByRole('button', { name: 'Complete' }));
+    expect(await pat.findByText('Completed by you')).toBeInTheDocument();
+    expect(rewardOperation).toHaveBeenLastCalledWith('chore-claim', { id: upcoming.id, memberId: 'pat', operation: 'complete' });
+    expect(pat.getByText('1 / 2')).toBeInTheDocument();
+    expect(button('Complete Bins')).toBeEnabled();
+    expect(pat.queryByRole('button', { name: 'Release' })).toBeNull();
+    fireEvent.click(button('Chore Catalogue'));
+    expect(screen.getByText('Completed by you')).toBeInTheDocument();
+    view.unmount();
+    open();
+    expect(await screen.findByText('Completed by you')).toBeInTheDocument();
+  });
+
+  it('reflects release and completion from other views without allowing a parent to act as the claimant', async () => {
+    const parent = { ...member, id: 'pat', name: 'Pat', role: 'parent' };
+    localStorage.setItem('beacon_family_members', JSON.stringify([member, parent]));
+    const claim: ChoreOffer = { ...offers[0], memberId: member.id, status: 'claimed' };
+    access = { ...access, actor: { id: 'pat', role: 'parent', expiresAt: Date.now() + 60_000 }, choreBoard: [claim] };
+    open();
+    expect(await screen.findByText('Claimed by Alex')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
+    access = { ...access, revision: 2, choreBoard: [] };
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(screen.queryByText('Water plants')).toBeNull());
+    access = { ...access, revision: 4, choreBoard: [{ ...claim, status: 'completed' }] };
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByText('Completed by Alex')).toBeInTheDocument();
   });
 });

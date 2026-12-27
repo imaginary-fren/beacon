@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useChores } from '../../hooks/useChores';
-import type { ChoreCompletion, FamilyMember } from '../../types/family';
+import type { ChoreCompletion, ChoreOffer, FamilyMember } from '../../types/family';
 import { RewardSessionProvider } from '../rewards/RewardSession';
 import { KidsMode, KidsModeButton } from './KidsMode';
 
@@ -20,6 +20,61 @@ function Display({ onExit }: { onExit: () => void }) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Kids Mode', () => {
+  it('shows each child’s catalogue work without a PIN and separates a future slot from today’s task', async () => {
+    vi.stubGlobal('__BEACON_CONFIG__', {});
+    const catalogue = { eligibility: 'child', earlyDays: 1, repeatDays: 0, allowReassignment: true };
+    const chores = [
+      { id: 'feed', name: 'Feed dog', assigned_to: ['sam'], frequency: 'daily', value_cents: 200, catalogue },
+      { id: 'open', name: 'Dishes', assigned_to: [], frequency: 'once', value_cents: 100, catalogue },
+    ];
+    let board: ChoreOffer[] = [
+      { id: 'tomorrow', choreId: 'feed', status: 'claimed', memberId: 'sam', ownerId: 'sam', scheduledFor: '2099-01-01' },
+      { id: 'extra', choreId: 'open', status: 'claimed', memberId: 'lou', ownerId: '' },
+    ];
+    const writes: object[] = [];
+    const completions: ChoreCompletion[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/access')) return Response.json({ managed: true, kidsMode: true, actor: null,
+        revision: completions.length, choreBoard: board });
+      if (url.endsWith('/beacon_chores')) return Response.json(chores);
+      if (url.endsWith('/beacon_completions')) return Response.json(completions);
+      if (url.endsWith('/kids-chore')) {
+        const body = JSON.parse(String(init?.body));
+        writes.push(body);
+        const completion = { member_id: body.memberId, chore_id: body.choreId, catalogue_id: body.catalogueId,
+          completed_at: new Date().toISOString(), value_at_completion_cents: 200 };
+        completions.push(completion);
+        board = board.map((row) => row.id === body.catalogueId ? { ...row, status: 'completed' } : row);
+        return Response.json({ completion });
+      }
+      return Response.json([]);
+    });
+    render(<RewardSessionProvider enabled><Display onExit={vi.fn()} /></RewardSessionProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Sam' }));
+    const early = await screen.findByRole('button', { name: 'Feed dog · Catalogue · Sam · 2099-01-01' });
+    expect(early).toHaveAccessibleDescription('2 ⭐');
+    expect(screen.queryByText(/Dishes/)).toBeNull();
+    fireEvent.click(early);
+    fireEvent.click(early);
+    await waitFor(() => expect(early).toBeDisabled());
+    expect(early).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Feed dog' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '1');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('max', '2');
+    expect(writes).toEqual([{ key: expect.any(String), memberId: 'sam', choreId: 'feed', catalogueId: 'tomorrow' }]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lou' }));
+    expect(screen.queryByText(/Feed dog/)).toBeNull();
+    const extra = screen.getByRole('button', { name: 'Dishes · Catalogue' });
+    expect(extra).toHaveAccessibleDescription('1 ⭐');
+    expect(screen.queryByLabelText('Profile PIN')).toBeNull();
+    board = [];
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(extra).not.toBeInTheDocument());
+    expect(writes).toHaveLength(1);
+  });
+
   it('waits for server lock and stays on the dashboard when locking fails', async () => {
     const enter = vi.fn();
     let fail = true;

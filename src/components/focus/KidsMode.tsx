@@ -10,7 +10,7 @@ import { AdventureChores } from './AdventureChores';
 
 export function KidsModeButton({ onEnter }: { onEnter: () => void }) {
   const { t } = useTranslation();
-  const { lock } = useRewardSession();
+  const { lock, refresh } = useRewardSession();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -20,6 +20,7 @@ export function KidsModeButton({ onEnter }: { onEnter: () => void }) {
     try {
       // Invalidate the PIN cookie on the server before handing over the display.
       await lock();
+      await refresh();
       onEnter();
     } catch {
       setFailed(true);
@@ -59,18 +60,26 @@ export function KidsMode({ members, choresApi, settings, onExit }: {
   const children = members.filter((member) => member.role === 'child');
   const child = children.find((member) => member.id === selected);
   const due = child ? choresApi.getChoresForMember(child.id) : [];
+  const claims = (access.choreBoard ?? []).flatMap((claim) => {
+    if (!child || claim.memberId !== child.id) return [];
+    const chore = choresApi.chores.find((item) => item.id === claim.choreId);
+    if (!chore?.catalogue) return [];
+    const owner = members.find((member) => member.id === claim.ownerId);
+    const label = ['Catalogue', owner?.name, claim.scheduledFor].filter(Boolean).join(' · ');
+    return [{ ...chore, claim, name: chore.name + ' · ' + label }];
+  });
   const done = new Set(choresApi.completionsToday
     .filter((completion) => completion.member_id === selected)
     .map((completion) => completion.chore_id));
 
-  async function complete(choreId: string, completed: boolean) {
+  async function complete(choreId: string, completed: boolean, catalogueId?: string) {
     if (!child || completed) return null;
     try {
-      const result = await rewardOperation<{ completion: ChoreCompletion }>('kids-chore', { choreId, memberId: child.id });
+      const result = await rewardOperation<{ completion: ChoreCompletion }>('kids-chore', { choreId, memberId: child.id, catalogueId });
       await choresApi.refresh();
       return [result.completion];
     } finally {
-      void refresh();
+      await refresh();
     }
   }
 
@@ -92,7 +101,7 @@ export function KidsMode({ members, choresApi, settings, onExit }: {
       </header>
       <main className="focus-body">
         {child ? (
-          <AdventureChores key={child.id} memberId={child.id} chores={choresApi.chores} dueChores={due}
+          <AdventureChores key={child.id} memberId={child.id} chores={choresApi.chores} dueChores={[...due, ...claims]}
             completions={choresApi.completions} completedIds={done} loaded={choresApi.loaded} now={new Date()}
             currencySymbol={access.currencySymbol ?? settings.currencySymbol} payoutSchedule={settings.payoutSchedule}
             completionAnimations={settings.adventureShortcutAnimations} managedWallet={false} completeOnly

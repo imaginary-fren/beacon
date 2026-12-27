@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { catalogueFor, changeClaim, validateCatalogue } from '../../lib/chore-catalogue.cjs';
+import { catalogueFor, changeClaim, choreViews, validateCatalogue } from '../../lib/chore-catalogue.cjs';
 import { checkOff } from '../../lib/chore-mutations.cjs';
 import { choreIsDue } from '../../lib/chore-occurrences.cjs';
 import { memberProgress } from '../../lib/chore-privileges.cjs';
@@ -28,6 +28,31 @@ function fixture(chore = weekly) {
 }
 
 describe('Chore Catalogue scheduling', () => {
+  it('does not turn a legacy check-off into a claimed task when a chore is listed later', () => {
+    const chore = { ...weekly, assigned_to: [] };
+    const { state } = fixture(chore);
+    const completions = [{ chore_id: chore.id, member_id: 'a', completed_at: wednesday.toISOString() }];
+    const views = choreViews({ ...state, completions }, { chores: [chore], members, actor: members[0], settings, now: wednesday });
+    expect(views.choreCatalogue).toMatchObject([{ status: 'completed' }]);
+    expect(views.choreBoard).toEqual([]);
+  });
+
+  it('retires completed cards at household reset without reopening the catalogue or moving the next recurrence', () => {
+    const chore = { ...weekly, weekday: 5, catalogue: { ...config, earlyDays: 2 } };
+    const { state, offers, act, due } = fixture(chore);
+    const [{ id }] = offers();
+    const board = (now: Date) => choreViews(state, { chores: [chore], members, actor: null, kidsMode: true, settings, now }).choreBoard;
+    act('claim', id);
+    expect(board(wednesday)).toMatchObject([{ id, status: 'claimed', scheduledFor: '2026-12-11' }]);
+    act('complete', id);
+    expect(board(new Date('2026-12-09T16:59:59Z'))).toMatchObject([{ id, status: 'completed' }]);
+    const reset = new Date('2026-12-09T17:00:00Z');
+    expect(board(reset)).toEqual([]);
+    expect(offers(members[0], reset)).toMatchObject([{ id, status: 'completed' }]);
+    expect(due('2026-12-11')).toBe(false);
+    expect(due('2026-12-18')).toBe(true);
+  });
+
   it('satisfies only the scheduled Thursday and records the actual volunteer, reward and streak on Wednesday', () => {
     const chore = { ...weekly, catalogue: { ...config, allowReassignment: true } };
     const { state, offers, act, due, normal } = fixture(chore);
