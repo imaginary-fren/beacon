@@ -3,7 +3,7 @@
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { readList, readJson, readRewardState, transact } = require('./reward-store.cjs');
-const { catalogueFor, changeClaim, validateCatalogue } = require('./chore-catalogue.cjs');
+const { choreViews, changeClaim, validateCatalogue } = require('./chore-catalogue.cjs');
 const { checkOff } = require('./chore-mutations.cjs');
 const { kidsGrant, setKidsMode } = require('./kids-mode.cjs');
 const { demand, requireInt, initializeWallet, previewOpening, adjustWallet, walletFor, rewardCurrency } = require('./reward-wallet.cjs');
@@ -89,7 +89,9 @@ function createRewardRoutes(deps) {
         const state = readRewardState(dataDir);
         const actor = profiles.actor(req, auth, state);
         const guest = state ? profiles.guest(req, auth) : null;
-        const members = state && actor ? readList(dataDir, 'beacon_family_members.json') : [];
+        const kidsMode = Boolean(kidsGrant(req, auth, state));
+        const showChores = state && (actor || (kidsMode && !guest));
+        const members = showChores ? readList(dataDir, 'beacon_family_members.json') : [];
         const wallets = state && actor
           ? members.filter((member) => member.role === 'child'
             && (actor.role === 'parent' || actor.id === member.id)).map(({ id }) => {
@@ -98,16 +100,16 @@ function createRewardRoutes(deps) {
           }) : undefined;
         const pending = actor?.role === 'parent' ? state?.requests.filter((entry) => entry.status === 'pending') ?? [] : undefined;
         const approvalTasks = state?.enabled && pending?.length ? {
-          assignedParentIds: readList(dataDir, 'beacon_family_members.json')
+          assignedParentIds: members
             .filter((member) => member.role === 'parent')
             .map((member) => member.id),
           requests: pending.map(({ id, childId, rewardName, price }) => ({ id, childId, rewardName, price })),
         } : undefined;
         const settings = readJson(dataDir, SETTINGS, {});
-        const choreCatalogue = state && actor ? catalogueFor(state, {
-          chores: readList(dataDir, 'beacon_chores.json'), members, actor, settings, now: new Date(),
-        }) : undefined;
-        reply(200, { ...publicState(state, rewardCurrency(settings)), actor, choreCatalogue, wallets, guest, kidsMode: Boolean(kidsGrant(req, auth, state)),
+        const views = showChores ? choreViews(state, {
+          chores: readList(dataDir, 'beacon_chores.json'), members, actor, settings, kidsMode, now: new Date(),
+        }) : {};
+        reply(200, { ...publicState(state, rewardCurrency(settings)), actor, ...views, wallets, guest, kidsMode,
           guestConfigured: Boolean(state && profiles.guestConfigured()), pendingCount: pending?.length, approvalTasks });
         return;
       }
@@ -211,9 +213,19 @@ function createRewardRoutes(deps) {
             const device = kidsGrant(req, authenticate(req), state);
             demand(device && !profiles.actor(req, auth, state) && !profiles.guest(req, auth),
               'Enter Kids Mode on an authorised display.', 403);
-            demand(!input.undo && !input.by && memberId && members.find((member) => member.id === memberId)?.role === 'child'
-              && chore?.assigned_to.includes(memberId), 'Choose a chore assigned to this child.', 403);
+            const child = members.find((member) => member.id === memberId);
+            demand(!input.undo && !input.by && memberId && child?.role === 'child',
+              'Choose a chore assigned to this child.', 403);
             actor = { id: 'kids:' + device };
+            if (input.catalogueId !== undefined) {
+              // The device can only finish an already claimed occurrence.
+              // Retain the device as the audit actor and credit the child.
+              const result = once(state, actor, action, input, () => changeClaim(state, {
+                chores, members, settings: readJson(dataDir, SETTINGS, {}), actor: child, actorId: actor.id, now,
+              }, { operation: 'complete', id: input.catalogueId, choreId, memberId }));
+              return { ...result, value: { ...result.value, managed: true, repeat: !result.changed } };
+            }
+            demand(chore?.assigned_to.includes(memberId), 'Choose a chore assigned to this child.', 403);
           } else {
             actor = guest ?? requireActor(profiles, req, auth, state);
             demand(actor.role === 'parent' || (guest && (!chore?.assigned_to.length || chore.assigned_to.includes(memberId)))

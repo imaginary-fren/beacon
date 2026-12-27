@@ -438,6 +438,78 @@ describe('Reward Shop HTTP permissions and persistence', () => {
 });
 
 describe('Chore Catalogue HTTP', () => {
+  it('shares claims with authorised Kids Mode and serializes completion against the profile on another device', async () => {
+    const { url, data } = await fixture();
+    const display = await pair(url);
+    const phone = await pair(url);
+    const parent = await unlock(url, display, 'parent', '1346');
+    const admin = (action: string, body: object) => call(url, shop + action, keyed(body), display, parent);
+    await admin('configure', { enabled: false, timeZone: 'UTC' });
+    await admin('opening', { childId: 'alex', mode: 'zero' });
+    for (const [id, assigned_to, eligibility] of [
+      ['plants', [], 'child'], ['bins', ['jules'], 'both'], ['prune', [], 'adult'],
+    ] as const) {
+      expect((await admin('chore-edit', { operation: 'create', id, changes: {
+        name: id, assigned_to, frequency: 'daily', value_cents: 300,
+        catalogue: { eligibility, earlyDays: 1, repeatDays: 0, allowReassignment: true },
+      } })).ok).toBe(true);
+    }
+    const kids = (await admin('kids-mode', { enabled: true })).headers.getSetCookie()[0].split(';')[0];
+    const read = async (device: string, cookie?: string) =>
+      (await call(url, shop + 'access', undefined, device, cookie)).json();
+    const [adult] = (await read(display, parent)).choreCatalogue.filter((row: { choreId: string }) => row.choreId === 'prune');
+    await admin('chore-claim', { operation: 'claim', id: adult.id });
+    const alex = await unlock(url, phone, 'alex', '8961');
+    const profile = () => read(phone, alex);
+    const [plants, bins] = (await profile()).choreCatalogue;
+    const act = (id: string, operation: string) =>
+      call(url, shop + 'chore-claim', keyed({ id, operation }), phone, alex);
+    const board = async () => (await read(display, kids)).choreBoard;
+    const task = { memberId: 'alex', choreId: 'plants', catalogueId: plants.id };
+    const tap = (body: object, cookie = kids) => call(url, shop + 'kids-chore', keyed(body), display, cookie);
+    expect((await act(plants.id, 'claim')).ok).toBe(true);
+    expect((await read(display, parent)).choreBoard).toMatchObject([
+      { id: plants.id, memberId: 'alex' }, { id: adult.id, memberId: 'parent' },
+    ]);
+    expect((await tap(task, parent + '; ' + kids)).status).toBe(403);
+    await admin('lock', {});
+    expect((await read(display)).choreBoard).toBeUndefined();
+    const locked = await read(display, kids);
+    expect(locked.choreCatalogue).toBeUndefined();
+    expect(locked.wallets).toBeUndefined();
+    expect(locked.choreBoard).toMatchObject([{ id: plants.id, memberId: 'alex', status: 'claimed' }]);
+    expect((await tap(task, '')).status).toBe(403);
+    for (const invalid of [{ memberId: 'jules' }, { undo: true }, { by: 'guest' }, { choreId: 'books' },
+      { choreId: 'prune', memberId: 'parent', catalogueId: adult.id }, { choreId: 'prune', catalogueId: adult.id }]) {
+      expect((await tap({ ...task, ...invalid })).status).toBe(403);
+    }
+    expect((await act(plants.id, 'release')).ok).toBe(true);
+    expect(await board()).toEqual([]);
+    expect((await tap(task)).status).toBe(403);
+    expect((await act(plants.id, 'claim')).ok).toBe(true);
+    expect((await act(bins.id, 'claim')).ok).toBe(true);
+    expect(await board()).toMatchObject([{ id: plants.id }, { id: bins.id, ownerId: 'jules', memberId: 'alex', scheduledFor: bins.scheduledFor }]);
+    const early = keyed({ memberId: 'alex', choreId: 'bins', catalogueId: bins.id });
+    expect(await (await tap(early)).json()).toMatchObject({ completion: { earned_stars: 3, catalogue_id: bins.id } });
+    expect((await tap(early)).ok).toBe(true);
+    expect((await act(bins.id, 'complete')).status).toBe(403);
+    expect((await profile()).choreCatalogue[1].status).toBe('completed');
+    const race = await Promise.all([tap(task), act(plants.id, 'complete'), tap(task)]);
+    expect(race.map((r) => r.status).sort()).toEqual([200, 403, 403]);
+    expect((await profile()).wallets[0].available).toBe(6);
+    const saved = await board();
+    expect(saved).toMatchObject([{ id: plants.id, status: 'completed' }, { id: bins.id, status: 'completed' }]);
+    expect((await profile()).choreBoard).toEqual(saved);
+    await stop();
+    const restarted = await boot(data);
+    expect((await (await call(restarted, shop + 'access', undefined, display, kids)).json()).choreBoard).toEqual(saved);
+    const history = await (await call(restarted, '/beacon-data/beacon_completions', undefined, phone)).json();
+    expect(history).toMatchObject([
+      { catalogue_id: bins.id, member_id: 'alex', scheduled_member_id: 'jules', scheduled_for: bins.scheduledFor, value_at_completion_cents: 300 },
+      { catalogue_id: plants.id, member_id: 'alex', value_at_completion_cents: 300 },
+    ]);
+  });
+
   it('enforces role, visibility and claim ownership on the server, including regular check-off attempts', async () => {
     const { url } = await fixture();
     const device = await pair(url);

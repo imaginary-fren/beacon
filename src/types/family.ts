@@ -120,8 +120,8 @@ export interface Routine {
   time_of_day: (typeof ROUTINE_PERIODS)[number];
 }
 
-export function groupChoresByPeriod(chores: readonly Chore[]): Record<Routine['time_of_day'], Chore[]> {
-  const grouped: Record<Routine['time_of_day'], Chore[]> = { morning: [], afternoon: [], evening: [] };
+export function groupChoresByPeriod<T extends Chore>(chores: readonly T[]): Record<Routine['time_of_day'], T[]> {
+  const grouped: Record<Routine['time_of_day'], T[]> = { morning: [], afternoon: [], evening: [] };
   for (const chore of chores) {
     const period = chore.time_of_day;
     grouped[period === 'afternoon' || period === 'evening' ? period : 'morning'].push(chore);

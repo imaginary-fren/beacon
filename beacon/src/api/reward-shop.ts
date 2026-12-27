@@ -16,6 +16,8 @@ export interface RewardAccess {
   currencySymbol?: string;
   actor: RewardActor | null;
   choreCatalogue?: ChoreOffer[];
+  /** Active claims and catalogue completions for this household chore day. */
+  choreBoard?: ChoreOffer[];
   wallets?: { memberId: string; initialized: boolean; available: number }[];
   guest?: { id: 'guest'; expiresAt: number | null } | null;
   guestConfigured?: boolean;

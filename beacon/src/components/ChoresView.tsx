@@ -317,22 +317,31 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
     }));
   };
 
-  const memberChoreGroups = members.filter((member) => access.actor?.role !== 'child' || access.actor.id === member.id).map((member) => ({
-    member,
-    routines: groupChoresByPeriod(getChoresForMember(member.id)),
-    progress: getMemberProgress(member.id),
-    claims: !guestActive && access.actor?.id === member.id
-      ? (access.choreCatalogue ?? []).filter((row) => row.memberId === member.id && row.status === 'claimed') : [],
-    streak: getStreakForMember(member.id),
-    balance: formatChoreValue(earnings.get(member.id) ?? 0, settings.currencySymbol)
-      || (starRewards ? `0 ${STAR_CURRENCY}` : `${settings.currencySymbol}0.00`),
-  }));
+  // Older servers only return the signed-in profile's catalogue.
+  const board = guestActive ? [] : access.choreBoard ?? (access.choreCatalogue ?? [])
+    .filter((row) => row.status === 'claimed' && row.memberId === access.actor?.id);
+  const memberChoreGroups = members.filter((member) => access.actor?.role !== 'child' || access.actor.id === member.id).map((member) => {
+    const claims = board.filter((row) => row.memberId === member.id);
+    const assigned = getMemberProgress(member.id);
+    return {
+      member,
+      routines: groupChoresByPeriod(getChoresForMember(member.id)),
+      progress: {
+        total: assigned.total + claims.length,
+        completed: assigned.completed + claims.filter((row) => row.status === 'completed').length,
+      },
+      claims,
+      streak: getStreakForMember(member.id),
+      balance: formatChoreValue(earnings.get(member.id) ?? 0, settings.currencySymbol)
+        || (starRewards ? `0 ${STAR_CURRENCY}` : `${settings.currencySymbol}0.00`),
+    };
+  });
 
   const unassignedChores = access.managed && !canManage && !guestActive ? [] : chores.filter((c) => !c.catalogue && c.assigned_to.length === 0);
   const completedScheduledChores = canManage ? chores.filter((chore) => !chore.catalogue && chore.weekday == null && !chore.due_date && chore.frequency !== 'daily'
     && chore.assigned_to.some((id) => !getChoresForMember(id).some((due) => due.id === chore.id))) : [];
 
-  const catalogueProps = { chores, members, currency: settings.currencySymbol, actions: catalogueActions };
+  const catalogueProps = { chores, members, currency: access.currencySymbol ?? settings.currencySymbol, actions: catalogueActions };
   const catalogueOpen = supported && !guestActive && showCatalogue;
 
   const runCheckOff = (operation: Promise<unknown>) => {
@@ -487,8 +496,11 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
               )}
 
               <div className="chores-member-col-list">
-                {claims.length > 0 && <CatalogueCards {...catalogueProps} rows={claims} />}
-                {progress.total === 0 ? (
+                {claims.length > 0 && <section className="chores-period" aria-label="Catalogue">
+                  <h3 className="chores-period-title">Catalogue</h3>
+                  <CatalogueCards {...catalogueProps} rows={claims} />
+                </section>}
+                {progress.total === claims.length ? (
                   claims.length === 0 && <div className="chores-member-empty">{t('chores.noChoresAssigned')}</div>
                 ) : ROUTINE_PERIODS.map((period) => {
                   const label = t(`settings.family.${period}`);

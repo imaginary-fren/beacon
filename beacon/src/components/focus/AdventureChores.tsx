@@ -7,12 +7,19 @@ import { ROUTINE_PERIODS, STAR_CURRENCY, formatChoreValue, groupChoresByPeriod, 
 import { getTimeOfDay } from './period';
 import { StreakBadge } from '../StreakBadge';
 import { formatRewardAmount } from '../../utils/reward-amount';
-import type { Streak } from '../../types/family';
+import type { ChoreOffer, Streak } from '../../types/family';
+
+type Mission = Chore & { claim?: ChoreOffer };
+
+// Today's assignment and one or more future slots can share a chore ID.
+function missionKey({ id, claim }: Mission) {
+  return claim ? 'claim:' + claim.id : 'assigned:' + id;
+}
 
 interface AdventureChoresProps {
   memberId: string;
   chores: Chore[];
-  dueChores: Chore[];
+  dueChores: Mission[];
   completions: ChoreCompletion[];
   completedIds: ReadonlySet<string>;
   loaded: boolean;
@@ -24,7 +31,7 @@ interface AdventureChoresProps {
   wallet?: { available: number; initialized: boolean };
   managedWallet: boolean;
   streak?: Streak;
-  onToggle: (choreId: string, done: boolean) => Promise<ChoreCompletion[] | null>;
+  onToggle: (choreId: string, done: boolean, catalogueId?: string) => Promise<ChoreCompletion[] | null>;
 }
 
 const ROUTINE_ICONS = { morning: Sunrise, afternoon: Sun, evening: Moon };
@@ -62,25 +69,28 @@ export function AdventureChores({
   );
   const missions = dueChores;
   const grouped = groupChoresByPeriod(missions);
-  const doneCount = missions.filter((chore) => completedIds.has(chore.id)).length;
+  const isComplete = ({ id, claim }: Mission) => claim ? claim.status === 'completed' : completedIds.has(id);
+  const doneCount = missions.filter(isComplete).length;
   const allDone = missions.length > 0 && doneCount === missions.length;
   const stars = currencySymbol === STAR_CURRENCY;
   const balance = formatChoreValue(earned, currencySymbol) || (stars ? `0 ${STAR_CURRENCY}` : `${currencySymbol}0.00`);
 
-  const toggleMission = async (choreId: string, done: boolean) => {
+  const toggleMission = async (mission: Mission, done: boolean) => {
     if (saving.current || !loaded) return;
     saving.current = true;
-    setPendingId(choreId);
+    const key = missionKey(mission);
+    setPendingId(key);
     setAnimatedId(null);
     setSaveError('');
     try {
-      const updated = await onToggle(choreId, done);
+      const updated = await onToggle(mission.id, done, mission.claim?.id);
       if (!updated) return;
-      const isDone = updated.some((entry) => entry.chore_id === choreId && entry.member_id === memberId);
+      const isDone = updated.some((entry) => entry.chore_id === mission.id && entry.member_id === memberId
+        && entry.catalogue_id === mission.claim?.id);
       if (isDone === done) {
         setSaveError(t('adventure.saveFailed'));
       } else if (isDone) {
-        if (completionAnimations) setAnimatedId(choreId);
+        if (completionAnimations) setAnimatedId(key);
         if (doneCount + 1 === missions.length) hapticSuccess();
         else hapticMedium();
       }
@@ -152,12 +162,14 @@ export function AdventureChores({
               ) : (
                 <ul className="adventure-missions">
                   {periodMissions.map((chore, index) => {
-                    const done = completedIds.has(chore.id);
-                    const reward = formatChoreValue(chore.value_cents, currencySymbol);
+                    const key = missionKey(chore);
+                    const done = isComplete(chore);
+                    const reward = formatChoreValue(chore.value_cents, currencySymbol)
+                      || (chore.claim && stars ? `0 ${STAR_CURRENCY}` : '');
                     const rewardId = `${periodId}-reward-${index}`;
-                    const animated = completionAnimations && done && animatedId === chore.id;
+                    const animated = completionAnimations && done && animatedId === key;
                     return (
-                      <li key={chore.id}>
+                      <li key={key}>
                         <button
                           type="button"
                           className={`adventure-mission${animated ? ' adventure-mission--celebrate' : ''}`}
@@ -165,9 +177,9 @@ export function AdventureChores({
                           aria-describedby={reward ? rewardId : undefined}
                           aria-pressed={done}
                           disabled={completeOnly && done}
-                          aria-busy={pendingId === chore.id || undefined}
+                          aria-busy={pendingId === key || undefined}
                           aria-disabled={!loaded || pendingId !== null || undefined}
-                          onClick={() => void toggleMission(chore.id, done)}
+                          onClick={() => void toggleMission(chore, done)}
                         >
                           <span className="adventure-mission-icon" aria-hidden="true">
                             {chore.icon || <ClipboardList />}
@@ -175,7 +187,7 @@ export function AdventureChores({
                           <span className="adventure-mission-name">{chore.name}</span>
                           {reward && <span className="adventure-mission-reward" id={rewardId}>{reward}</span>}
                           <span className="adventure-mission-check" aria-hidden="true">
-                            {completeOnly && pendingId === chore.id ? <Hourglass /> : done ? <Check /> : <Circle />}
+                            {completeOnly && pendingId === key ? <Hourglass /> : done ? <Check /> : <Circle />}
                           </span>
                         </button>
                       </li>
