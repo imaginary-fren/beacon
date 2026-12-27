@@ -164,6 +164,126 @@ describe('Reward Shop HTTP permissions and persistence', () => {
     expect((await post('chore', task, child, other)).ok).toBe(true);
   });
 
+  it('requires an enabled, locked display and a current child for every PIN-free route', async () => {
+    const { url } = await fixture();
+    const display = await pair(url);
+    const other = await pair(url);
+    const parent = await unlock(url, display, 'parent', '1346');
+    const post = (action: string, body: object, cookie = '', token = display) =>
+      call(url, shop + action, keyed(body), token, cookie);
+    await post('configure', { enabled: true }, parent);
+    const grant = await post('kids-mode', { enabled: true }, parent);
+    const kids = grant.headers.getSetCookie()[0].split(';')[0];
+    const routes = ['kids-view', 'kids-catalogue', 'kids-chore-claim', 'kids-request', 'kids-transition', 'kids-goal'];
+    const selection = { memberId: 'alex' };
+    const signedIn = await unlock(url, display, 'alex', '8961');
+    for (const route of routes) {
+      expect((await post(route, selection, parent + '; ' + kids)).status).toBe(403);
+      expect((await post(route, selection, signedIn + '; ' + kids)).status).toBe(403);
+      expect((await post(route, selection, kids, other)).status).toBe(403);
+      expect((await post(route, selection)).status).toBe(403);
+      expect((await call(url, shop + route, selection, undefined, kids)).status).toBe(401);
+    }
+    await post('lock', {}, signedIn);
+    await post('lock', {}, parent);
+    for (const route of routes) {
+      for (const memberId of ['parent', 'unknown', undefined]) {
+        expect((await post(route, { memberId, role: 'child' }, kids)).status).toBe(403);
+      }
+    }
+    expect((await post('kids-view', selection, kids)).ok).toBe(true);
+    expect((await call(url, shop + 'admin?memberId=parent', undefined, display, parent + '; ' + kids)).status).toBe(403);
+    for (const action of ['catalogue', 'adjust', 'configure', 'chore-claim', 'kids-mode', 'kids-adjust']) {
+      expect((await post(action, { ...selection, actor: { role: 'parent' } }, kids)).status).toBe(403);
+    }
+    expect((await post('unlock', { memberId: 'parent', pin: '8961' }, kids)).status).toBe(403);
+    const fresh = await unlock(url, display, 'parent', '1346');
+    expect((await post('kids-mode', { enabled: false }, fresh + '; ' + kids)).ok).toBe(true);
+    expect((await call(url, shop + 'admin', undefined, display, fresh)).status).toBe(403);
+    for (const route of routes) expect((await post(route, selection, kids)).status).toBe(403);
+    expect(await (await call(url, shop + 'access', undefined, display, kids)).json()).toMatchObject({ actor: null, kidsMode: false });
+  });
+
+  it('reserves only the selected child’s stars, keeps approvals with parents and shares status across devices', async () => {
+    const { url } = await fixture();
+    const display = await pair(url);
+    const phone = await pair(url);
+    const parent = await unlock(url, display, 'parent', '1346');
+    const admin = (action: string, body: object) => call(url, shop + action, keyed(body), display, parent);
+    await admin('configure', { enabled: true });
+    await admin('opening', { childId: 'alex', mode: 'custom', amount: 5 });
+    await admin('opening', { childId: 'jules', mode: 'custom', amount: 10 });
+    const reward = { category: 'Treats', cost: 4, eligibleIds: ['alex'], requiresApproval: true };
+    const pizza = await (await admin('catalogue', { ...reward, name: 'Pizza' })).json();
+    const cake = await (await admin('catalogue', { ...reward, name: 'Cake' })).json();
+    const kids = (await admin('kids-mode', { enabled: true })).headers.getSetCookie()[0].split(';')[0];
+    await admin('lock', {});
+    const post = (action: string, body = {}, memberId = 'alex') =>
+      call(url, shop + 'kids-' + action, keyed({ ...body, memberId }), display, kids);
+    const view = async (id?: string) => (await post('view', {}, id)).json();
+    expect(await view()).toMatchObject({ wallet: { available: 5 }, offers: [{ id: pizza.id }, { id: cake.id }] });
+    expect((await post('request', { rewardId: pizza.id }, 'jules')).status).toBe(404);
+    expect((await post('goal', { rewardId: cake.id })).ok).toBe(true);
+    const tap = keyed({ rewardId: pizza.id, childId: 'jules', price: 0, requiresApproval: false });
+    const [first, retry] = await Promise.all([post('request', tap), post('request', tap)]);
+    const pending = await first.json();
+    expect(pending).toMatchObject({ childId: 'alex', price: 4, status: 'pending' });
+    expect(await retry.json()).toEqual(pending);
+    expect((await post('request', { rewardId: cake.id })).status).toBe(409);
+    expect(await view()).toMatchObject({ wallet: { available: 1, reserved: 4 }, requests: [pending], goal: { id: cake.id } });
+    expect(await view('jules')).toMatchObject({ wallet: { available: 10 }, requests: [], goal: null, offers: [] });
+    const approve = { id: pending.id, status: 'approved' };
+    expect((await post('transition', { ...approve, actor: { role: 'parent' } })).status).toBe(403);
+    expect((await post('transition', { id: pending.id, status: 'cancelled' }, 'jules')).status).toBe(404);
+    const adult = await unlock(url, phone, 'parent', '1346');
+    expect((await call(url, shop + 'transition', keyed(approve), phone, adult)).ok).toBe(true);
+    expect(await view()).toMatchObject({ wallet: { available: 1, reserved: 0, spent: 4 }, requests: [{ status: 'approved' }] });
+    expect((await call(url, shop + 'view', undefined, display, kids)).status).toBe(403);
+  });
+
+  it('lets Kids Mode claim eligible chores with the shop closed and credits a recurring occurrence once', async () => {
+    const { url } = await fixture();
+    const display = await pair(url);
+    const phone = await pair(url);
+    const parent = await unlock(url, display, 'parent', '1346');
+    const admin = (action: string, body: object) => call(url, shop + action, keyed(body), display, parent);
+    await admin('configure', { enabled: false, timeZone: 'UTC' });
+    await admin('opening', { childId: 'alex', mode: 'zero' });
+    for (const eligibility of ['child', 'adult']) {
+      expect((await admin('chore-edit', { operation: 'create', id: eligibility, changes: {
+        name: eligibility, assigned_to: [], value_cents: 300, frequency: 'daily',
+        catalogue: { eligibility, earlyDays: 0, repeatDays: 3, allowReassignment: false },
+      } })).ok).toBe(true);
+    }
+    const kids = (await admin('kids-mode', { enabled: true })).headers.getSetCookie()[0].split(';')[0];
+    const adult = (await (await call(url, shop + 'access', undefined, display, parent)).json()).choreCatalogue[0];
+    await admin('lock', {});
+    const alex = await unlock(url, phone, 'alex', '8961');
+    const remote = async () => (await call(url, shop + 'access', undefined, phone, alex)).json();
+    const offers = async () => (await call(url, shop + 'kids-catalogue', { memberId: 'alex' }, display, kids)).json();
+    expect((await call(url, shop + 'kids-view', { memberId: 'alex' }, display, kids)).status).toBe(403);
+    const rows = await offers();
+    expect(rows).toMatchObject([{ choreId: 'child', status: 'available' }]);
+    const act = (operation: string, memberId = 'alex', id = rows[0].id, key = randomUUID()) =>
+      call(url, shop + 'kids-chore-claim', { operation, memberId, id, key }, display, kids);
+    expect((await act('claim', 'alex', adult.id)).status).toBe(403);
+    expect((await act('complete')).status).toBe(403);
+    expect((await act('claim')).ok).toBe(true);
+    expect((await remote()).choreBoard).toMatchObject([{ memberId: 'alex', status: 'claimed' }]);
+    expect((await act('complete', 'jules')).status).toBe(403);
+    expect((await act('claim', 'jules')).status).toBe(409);
+    expect((await act('release')).ok).toBe(true);
+    expect((await act('claim')).ok).toBe(true);
+    const key = randomUUID();
+    const complete = () => act('complete', 'alex', rows[0].id, key);
+    const replies = await Promise.all([complete(), complete()]);
+    for (const reply of replies) expect(await reply.json()).toMatchObject({ completion: { member_id: 'alex', earned_stars: 3 } });
+    expect((await act('complete')).status).toBe(403);
+    expect((await act('claim')).status).toBe(409);
+    expect(await offers()).toMatchObject([{ status: 'completed', memberId: 'alex', availableOn: expect.any(String) }]);
+    expect((await remote()).wallets).toMatchObject([{ memberId: 'alex', available: 3 }]);
+  });
+
   it('shares one scheduled completion, streak and reward across simultaneous Kids Mode taps, devices and restarts', async () => {
     const { url, data } = await fixture();
     const device = await pair(url);
@@ -228,6 +348,12 @@ describe('Reward Shop HTTP permissions and persistence', () => {
     const unlocked = await call(url, '/beacon-auth/verify-pin', { pin: '2784', allowGuest: true }, device);
     expect(await unlocked.json()).toMatchObject({ ok: true, guest: true });
     const guest = unlocked.headers.getSetCookie().find((value) => value.startsWith('beacon_profile='))!.split(';')[0];
+    const displayParent = await unlock(url, device, 'parent', '1346');
+    const grant = await call(url, shop + 'kids-mode', { enabled: true }, device, displayParent);
+    const kids = grant.headers.getSetCookie()[0].split(';')[0];
+    for (const route of ['kids-view', 'kids-catalogue', 'kids-chore-claim', 'kids-request']) {
+      expect((await call(url, shop + route, keyed({ memberId: 'alex' }), device, guest + '; ' + kids)).status).toBe(403);
+    }
     expect(await (await call(url, shop + 'access', undefined, device, guest)).json()).toMatchObject({
       actor: null, guestConfigured: true, guest: { id: 'guest' },
     });

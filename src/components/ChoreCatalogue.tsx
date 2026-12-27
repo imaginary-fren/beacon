@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rewardOperation } from '../api/reward-shop';
+import { rewardApi, rewardOperation } from '../api/reward-shop';
 import { STAR_CURRENCY, formatChoreValue, type Chore, type ChoreCatalogueSettings, type ChoreOffer, type FamilyMember } from '../types/family';
 import { ProfileUnlock } from './rewards/ProfileUnlock';
 import { useRewardSession } from './rewards/RewardSession';
@@ -66,8 +66,9 @@ export function CatalogueFields({ chore, change }: {
 type Action = 'claim' | 'release' | 'complete';
 const confirmations = { claim: 'Claimed', release: 'Released', complete: 'Completed' };
 
-export function useCatalogueActions() {
+export function useCatalogueActions(kidsMemberId?: string) {
   const { access, refresh } = useRewardSession();
+  const memberId = kidsMemberId ?? access.actor?.id;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -75,7 +76,7 @@ export function useCatalogueActions() {
   useEffect(() => {
     setNotice('');
     setError('');
-  }, [access.actor?.id]);
+  }, [memberId]);
 
   useEffect(() => {
     if (!notice) return;
@@ -100,11 +101,11 @@ export function useCatalogueActions() {
   }
 
   return {
-    busy,
+    memberId, busy,
     feedback: error ? <p role="alert" className="reward-error">{error}</p>
       : notice && <p className="catalogue-notice" role="status">{notice}</p>,
     act: (operation: Action, id: string, name: string) =>
-      run(() => rewardOperation('chore-claim', { operation, id, memberId: access.actor?.id }), confirmations[operation] + ' · ' + name),
+      run(() => rewardOperation(kidsMemberId ? 'kids-chore-claim' : 'chore-claim', { operation, id, memberId }), confirmations[operation] + ' · ' + name),
     setup: () => run(() => rewardOperation('configure', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       'Managed chores are ready. Edit a chore to add it to the catalogue.'),
   };
@@ -128,13 +129,12 @@ function frequencyLabel(chore: Chore, assigned: boolean) {
 }
 
 export function CatalogueCards({ chores, members, currency, actions, rows }: CatalogueProps & { rows: ChoreOffer[] }) {
-  const { access } = useRewardSession();
   const nameOf = (id?: string) => members.find((member) => member.id === id)?.name;
   return <div className="catalogue-cards">
     {rows.map((row) => {
       const chore = chores.find((item) => item.id === row.choreId);
       if (!chore?.catalogue) return null;
-      const mine = row.memberId === access.actor?.id;
+      const mine = row.memberId === actions.memberId;
       const schedule = frequencyLabel(chore, !!row.ownerId);
       const button = (action: Action, label: string) => <button type="button" disabled={actions.busy}
         className={'btn ' + (action === 'release' ? 'btn--secondary' : 'btn--primary')}
@@ -161,11 +161,7 @@ export function CatalogueCards({ chores, members, currency, actions, rows }: Cat
 
 export function ChoreCatalogue(props: CatalogueProps & { edit: (chore: Chore) => void }) {
   const { access } = useRewardSession();
-  const [filter, setFilter] = useState('All');
-  const rows = (access.choreCatalogue ?? []).filter((row) =>
-    filter === 'All' || filter === (row.ownerId ? 'Upcoming' : 'Unassigned'));
-  const { members, actions, chores, edit } = props;
-
+  const { members, actions } = props;
   return <section className="chore-catalogue" aria-label="Chore Catalogue">
     {!access.actor || (!access.managed && access.actor.role !== 'parent')
       ? <ProfileUnlock members={members} role={access.managed ? undefined : 'parent'} />
@@ -173,25 +169,62 @@ export function ChoreCatalogue(props: CatalogueProps & { edit: (chore: Chore) =>
         <p>Set up managed chores for the whole household to use the catalogue. Existing completions and streaks will be kept.
           Settings and regular check-offs will require a profile PIN on all devices. The Reward Shop can stay closed.</p>
         <button type="button" className="btn btn--primary" disabled={actions.busy} onClick={actions.setup}>Set up managed chores</button>
-      </> : <>
-        <div className="catalogue-line">
-          <h2 className="chores-section-title">Chore Catalogue · {members.find((m) => m.id === access.actor?.id)?.name}</h2>
-          <div className="catalogue-line" role="group" aria-label="Filter chores">
-            {['All', 'Upcoming', 'Unassigned'].map((option) => <button type="button" key={option}
-              className={'btn ' + (filter === option ? 'btn--primary' : 'btn--secondary')}
-              aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}
-          </div>
-        </div>
-        {rows.some((row) => row.ownerId) && <p className="catalogue-hint">Finish early claims before the scheduled day. At reset, unfinished chores return to the original assignee.</p>}
-        {!rows.length && <p>No matching chores for your profile.</p>}
-        <CatalogueCards {...props} rows={rows} />
-        {access.actor.role === 'parent' && <details>
-          <summary>Manage catalogue and schedules</summary>
-          <div className="catalogue-line">
-            {chores.map((chore) => <button key={chore.id} type="button" className="btn btn--secondary"
-              onClick={() => edit(chore)}>{chore.name} · {chore.catalogue ? 'Listed' : 'Hidden'}</button>)}
-          </div>
-        </details>}
-      </>}
+      </> : <CatalogueBrowser {...props} offers={access.choreCatalogue ?? []}
+        edit={access.actor.role === 'parent' ? props.edit : undefined} />}
   </section>;
+}
+
+export function KidsCatalogue({ memberId, ...props }: Omit<CatalogueProps, 'actions'> & { memberId: string }) {
+  const { access } = useRewardSession();
+  const actions = useCatalogueActions(memberId);
+  const [offers, setOffers] = useState<ChoreOffer[]>();
+  const [error, setError] = useState('');
+
+  // Follow the session poll even when a daily reset changes offers without a write.
+  useEffect(() => {
+    let current = true;
+    rewardApi<ChoreOffer[]>('kids-catalogue', { memberId }).then((rows) => {
+      if (!current) return;
+      setOffers(rows);
+      setError('');
+    }).catch((problem) => {
+      if (current) setError(problem instanceof Error ? problem.message : 'Could not load chores.');
+    });
+    return () => { current = false; };
+  }, [memberId, access]);
+
+  return <section className="chore-catalogue" aria-label="Chore Catalogue">
+    {actions.feedback}
+    {error ? <p role="alert" className="reward-error">{error}</p>
+      : offers ? <CatalogueBrowser {...props} actions={actions} offers={offers} />
+      : <p role="status">Loading chores…</p>}
+  </section>;
+}
+
+function CatalogueBrowser({ offers, edit, ...props }: CatalogueProps & { offers: ChoreOffer[]; edit?: (chore: Chore) => void }) {
+  const [filter, setFilter] = useState('All');
+  const rows = offers.filter((row) =>
+    filter === 'All' || filter === (row.ownerId ? 'Upcoming' : 'Unassigned'));
+  const { members, actions, chores } = props;
+
+  return <>
+    <div className="catalogue-line">
+      <h2 className="chores-section-title">Chore Catalogue · {members.find((m) => m.id === actions.memberId)?.name}</h2>
+      <div className="catalogue-line" role="group" aria-label="Filter chores">
+        {['All', 'Upcoming', 'Unassigned'].map((option) => <button type="button" key={option}
+          className={'btn ' + (filter === option ? 'btn--primary' : 'btn--secondary')}
+          aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}
+      </div>
+    </div>
+    {rows.some((row) => row.ownerId) && <p className="catalogue-hint">Finish early claims before the scheduled day. At reset, unfinished chores return to the original assignee.</p>}
+    {!rows.length && <p>No matching chores for your profile.</p>}
+    <CatalogueCards {...props} rows={rows} />
+    {edit && <details>
+      <summary>Manage catalogue and schedules</summary>
+      <div className="catalogue-line">
+        {chores.map((chore) => <button key={chore.id} type="button" className="btn btn--secondary"
+          onClick={() => edit(chore)}>{chore.name} · {chore.catalogue ? 'Listed' : 'Hidden'}</button>)}
+      </div>
+    </details>}
+  </>;
 }

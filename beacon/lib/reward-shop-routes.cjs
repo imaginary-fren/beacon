@@ -3,7 +3,7 @@
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { readList, readJson, readRewardState, transact } = require('./reward-store.cjs');
-const { choreViews, changeClaim, validateCatalogue } = require('./chore-catalogue.cjs');
+const { catalogueFor, choreViews, changeClaim, validateCatalogue } = require('./chore-catalogue.cjs');
 const { checkOff } = require('./chore-mutations.cjs');
 const { kidsGrant, setKidsMode } = require('./kids-mode.cjs');
 const { demand, requireInt, initializeWallet, previewOpening, adjustWallet, walletFor, rewardCurrency } = require('./reward-wallet.cjs');
@@ -79,6 +79,22 @@ function once(state, actor, action, input, run) {
 function createRewardRoutes(deps) {
   const { dataDir, profiles, authenticate, collectBody, send, postChoreEffects, postRewardEvents, writeChores, writeCompletions } = deps;
   const currentCurrency = () => rewardCurrency(readJson(dataDir, SETTINGS, {}));
+  const shopView = (state, id) => ({
+    ...childView(state, id, new Date()), hideUnaffordable: state.hideUnaffordable, currencySymbol: currentCurrency(),
+  });
+
+  // A selection is valid for one Kids Mode operation only. Never mint a
+  // profile session or fall back to a PIN session on a shared display.
+  function kidsChild(req, state, memberId, members) {
+    const auth = authenticate(req);
+    const device = kidsGrant(req, auth, state);
+    demand(device && !profiles.actor(req, auth, state) && !profiles.guest(req, auth),
+      'Enter Kids Mode on an authorised display.', 403);
+    const child = members.find((member) => member.id === memberId);
+    demand(typeof memberId === 'string' && memberId && child?.role === 'child', 'Choose a child profile.', 403);
+    return { actor: { id: memberId, role: 'child' }, actorId: 'kids:' + device };
+  }
+
   return async (req, res, pathname) => {
     const reply = (status, body, headers) => send(res, status, body, headers);
     try {
@@ -118,7 +134,7 @@ function createRewardRoutes(deps) {
         demand(state?.enabled, 'The Reward Shop is closed.', 403);
         const actor = profiles.actor(req, auth, state);
         demand(actor?.role === 'child', 'Unlock a child profile to see its wallet.', 403);
-        reply(200, { ...childView(state, actor.id, new Date()), hideUnaffordable: state.hideUnaffordable, currencySymbol: currentCurrency() });
+        reply(200, shopView(state, actor.id));
         return;
       }
       if (req.method === 'GET' && action === 'admin') {
@@ -142,6 +158,18 @@ function createRewardRoutes(deps) {
       try { input = JSON.parse((await collectBody(req, 1024 * 1024)).toString('utf8')); }
       catch { demand(false, 'Invalid request body.', 400); }
       demand(input && typeof input === 'object' && !Array.isArray(input), 'Expected a request object.', 400);
+      if (action === 'kids-view' || action === 'kids-catalogue') {
+        const state = readRewardState(dataDir);
+        const members = readList(dataDir, 'beacon_family_members.json');
+        const { actor } = kidsChild(req, state, input.memberId, members);
+        if (action === 'kids-view') {
+          demand(state.enabled, 'The Reward Shop is closed.', 403);
+          return reply(200, shopView(state, actor.id));
+        }
+        return reply(200, catalogueFor(state, {
+          actor, members, chores: readList(dataDir, 'beacon_chores.json'), settings: readJson(dataDir, SETTINGS, {}), now: new Date(),
+        }));
+      }
       if (action === 'unlock') {
         await profiles.unlock(req, auth, input, readRewardState(dataDir), reply);
         return;
@@ -193,11 +221,14 @@ function createRewardRoutes(deps) {
         if (action === 'chore' && !state) return { value: { managed: false }, changed: false };
         demand(state, 'Reward Shop has not been set up.', 404);
         const now = new Date();
-        if (action === 'chore-claim') {
-          const actor = requireActor(profiles, req, auth, state);
-          const result = once(state, actor, action, input, () => changeClaim(state, {
-            chores: readList(dataDir, 'beacon_chores.json'), members: readList(dataDir, 'beacon_family_members.json'),
-            settings: readJson(dataDir, SETTINGS, {}), actor, now,
+        if (action === 'chore-claim' || action === 'kids-chore-claim') {
+          const members = readList(dataDir, 'beacon_family_members.json');
+          const context = action === 'kids-chore-claim'
+            ? kidsChild(req, state, input.memberId, members)
+            : { actor: requireActor(profiles, req, auth, state) };
+          const result = once(state, context.actor, action, input, () => changeClaim(state, {
+            chores: readList(dataDir, 'beacon_chores.json'), members, ...context,
+            settings: readJson(dataDir, SETTINGS, {}), now,
           }, input));
           return { ...result, value: { ...result.value, managed: true, repeat: !result.changed } };
         }
@@ -210,18 +241,14 @@ function createRewardRoutes(deps) {
           const guest = input.by === 'guest' ? profiles.guest(req, auth) : null;
           let actor;
           if (action === 'kids-chore') {
-            const device = kidsGrant(req, authenticate(req), state);
-            demand(device && !profiles.actor(req, auth, state) && !profiles.guest(req, auth),
-              'Enter Kids Mode on an authorised display.', 403);
-            const child = members.find((member) => member.id === memberId);
-            demand(!input.undo && !input.by && memberId && child?.role === 'child',
-              'Choose a chore assigned to this child.', 403);
-            actor = { id: 'kids:' + device };
+            const context = kidsChild(req, state, memberId, members);
+            demand(!input.undo && !input.by, 'Choose a chore assigned to this child.', 403);
+            actor = { id: context.actorId };
             if (input.catalogueId !== undefined) {
               // The device can only finish an already claimed occurrence.
               // Retain the device as the audit actor and credit the child.
               const result = once(state, actor, action, input, () => changeClaim(state, {
-                chores, members, settings: readJson(dataDir, SETTINGS, {}), actor: child, actorId: actor.id, now,
+                chores, members, settings: readJson(dataDir, SETTINGS, {}), ...context, now,
               }, { operation: 'complete', id: input.catalogueId, choreId, memberId }));
               return { ...result, value: { ...result.value, managed: true, repeat: !result.changed } };
             }
@@ -240,18 +267,22 @@ function createRewardRoutes(deps) {
           return { ...result, value: { ...result.value, repeat: !result.changed } };
         }
 
-        if (action === 'request' || action === 'transition' || action === 'goal') {
+        const kidsReward = ['kids-request', 'kids-transition', 'kids-goal'].includes(action);
+        if (kidsReward || action === 'request' || action === 'transition' || action === 'goal') {
           demand(state.enabled, 'The Reward Shop is closed.', 403);
-          const actor = requireActor(profiles, req, auth, state);
+          const actor = kidsReward
+            ? kidsChild(req, state, input.memberId, readList(dataDir, 'beacon_family_members.json')).actor
+            : requireActor(profiles, req, auth, state);
+          const operation = kidsReward ? action.slice('kids-'.length) : action;
           return once(state, actor, action, input, () => {
-            if (action === 'goal') return setGoal(state, actor, input.rewardId);
+            if (operation === 'goal') return setGoal(state, actor, input.rewardId);
             const target = state.requests.find((entry) => entry.id === input.id)?.childId ?? actor.id;
             const before = walletFor(state, target).available;
-            const request = action === 'request' ? requestReward(state, { ...input, actor, now })
+            const request = operation === 'request' ? requestReward(state, { ...input, actor, now })
               : changeRequest(state, { ...input, actor, now });
             if (state.notifications) {
               const currency = currentCurrency();
-              if (action === 'request') notices.push(requestEvent(request, 'requested', currency));
+              if (operation === 'request') notices.push(requestEvent(request, 'requested', currency));
               if (['approved', 'declined', 'fulfilled'].includes(request.status)) notices.push(requestEvent(request, request.status, currency));
               const achieved = goalEvent(state, request.childId, before, now, currency);
               if (achieved) notices.push(achieved);
@@ -305,9 +336,11 @@ function createRewardRoutes(deps) {
       }, { create: action === 'configure' || setupKidsMode });
 
       if (action === 'kids-mode') {
-        reply(200, { kidsMode: input.enabled }, { 'Set-Cookie': value });
+        // Disabling the shared display must not leave Parent Mode unlocked.
+        const cookies = input.enabled ? value : [value, profiles.lock(req)];
+        reply(200, { kidsMode: input.enabled }, { 'Set-Cookie': cookies });
       } else if ((action === 'chore' || action === 'kids-chore'
-        || (action === 'chore-claim' && input.operation === 'complete')) && value.managed) {
+        || ((action === 'chore-claim' || action === 'kids-chore-claim') && input.operation === 'complete')) && value.managed) {
         if (!value.repeat) void postChoreEffects(value);
         reply(200, { managed: true, changed: value.changed, completion: value.completion });
       } else {

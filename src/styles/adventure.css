@@ -371,6 +371,21 @@
   font-family: var(--font-display);
 }
 
+.kids-mode .kids-sections .settings-btn {
+  flex: 1 1 180px;
+  min-height: 60px;
+  font-size: 1.15rem;
+  border-radius: 16px;
+}
+
+@media (min-height: 600px) {
+  .kids-mode .reward-shop-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
 .kids-profiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 220px));

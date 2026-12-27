@@ -52,7 +52,7 @@ export function RewardShopAdmin({ members, currencySymbol, requestToReview, init
     void load();
   }, [open, parent, load, access.revision]);
 
-  async function run(action: string, input: object) {
+  async function run(action: string, input: object, lockAfter = false) {
     if (saving.current) return false;
     saving.current = true;
     setBusy(true);
@@ -60,6 +60,11 @@ export function RewardShopAdmin({ members, currencySymbol, requestToReview, init
     setNotice('');
     try {
       await rewardOperation(action, input);
+      if (lockAfter) {
+        await lock();
+        await refresh();
+        return true;
+      }
       setNotice('Saved.');
       await refresh();
       await load();
@@ -84,7 +89,7 @@ export function RewardShopAdmin({ members, currencySymbol, requestToReview, init
   function changeKidsMode(enabled: boolean) {
     const setup = enabled && !access.managed;
     if (setup && !window.confirm('Set up managed chores for this household? Existing completions and streaks will be kept. Settings and regular check-offs will require a profile PIN on all devices, even after Kids Mode is turned off. The Reward Shop will stay closed.')) return;
-    void run('kids-mode', { enabled, setup, ...(setup && { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+    void run('kids-mode', { enabled, setup, ...(setup && { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }, !enabled);
   }
 
   function changeShopEnabled(enabled: boolean) {
@@ -138,7 +143,7 @@ export function RewardShopAdmin({ members, currencySymbol, requestToReview, init
         <div className="settings-row">
           <div>
             <label htmlFor={kidsSwitchId} className="settings-row-label">{t('kids.title')} on this browser</label>
-            <div className="settings-row-sublabel">Anyone using this display can choose any child and complete their assigned chores without a PIN.</div>
+            <div className="settings-row-sublabel">Anyone using this display can choose any child, claim and complete chores and, when the shop is open, view their wallet and request rewards without a PIN.</div>
           </div>
           {parent ? (
             <SettingsToggle id={kidsSwitchId} checked={!!access.kidsMode} disabled={busy} onChange={changeKidsMode} />
