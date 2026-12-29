@@ -106,7 +106,9 @@ function createRewardRoutes(deps) {
         const actor = profiles.actor(req, auth, state);
         const guest = state ? profiles.guest(req, auth) : null;
         const kidsMode = Boolean(kidsGrant(req, auth, state));
-        const showChores = state && (actor || (kidsMode && !guest));
+        // Paired displays and verified HA ingress may read the family board
+        // even while locked. Guest sessions and automation tokens cannot.
+        const showChores = state && !guest && (auth.via === 'ingress' || (auth.session?.id && auth.session.kind !== 'token'));
         const members = showChores ? readList(dataDir, 'beacon_family_members.json') : [];
         const wallets = state && actor
           ? members.filter((member) => member.role === 'child'

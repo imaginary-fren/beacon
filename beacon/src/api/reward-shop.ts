@@ -18,6 +18,8 @@ export interface RewardAccess {
   choreCatalogue?: ChoreOffer[];
   /** Active claims and catalogue completions for this household chore day. */
   choreBoard?: ChoreOffer[];
+  /** Read-only family board on an authorised display, retained across profile changes. */
+  sharedChoreBoard?: ChoreOffer[];
   wallets?: { memberId: string; initialized: boolean; available: number }[];
   guest?: { id: 'guest'; expiresAt: number | null } | null;
   guestConfigured?: boolean;
