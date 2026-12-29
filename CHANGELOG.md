@@ -1,3 +1,10 @@
+## [1.57.1](https://github.com/imaginary-fren/beacon/compare/v1.57.0...v1.57.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep catalogue chores visible on the shared board after profile lock ([618a985](https://github.com/imaginary-fren/beacon/commit/618a985b0ee8ef8c2080c71fb09d0337494c416c))
+
 # [1.57.0](https://github.com/imaginary-fren/beacon/compare/v1.56.1...v1.57.0) (2026-12-27)
 
 
