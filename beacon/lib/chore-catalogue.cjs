@@ -40,13 +40,14 @@ function eligible(chore, actor, ownerId) {
     && (!ownerId || ownerId === actor.id || allowReassignment);
 }
 
-// Both views use the same occurrence IDs, eligibility and reset boundary.
-// A locked Kids Mode display gets only child work, never the offer list.
+// The family board is independent of the active profile. Keep the personal
+// and Kids Mode boards scoped, and never include available offers on a board.
 function choreViews(state, { chores, members, actor, settings, now, kidsMode = false }) {
   const choreCatalogue = actor ? [] : undefined;
-  const choreBoard = [];
+  const choreBoard = actor || kidsMode ? [] : undefined;
+  const sharedChoreBoard = [];
   const listed = chores.filter((chore) => chore.catalogue);
-  if (!listed.length) return { choreCatalogue, choreBoard };
+  if (!listed.length) return { choreCatalogue, choreBoard, sharedChoreBoard };
   const zone = state.timeZone;
   const reset = settings.choresResetTime;
   const today = choreDayKey(now, zone, reset);
@@ -69,6 +70,7 @@ function choreViews(state, { chores, members, actor, settings, now, kidsMode = f
       if (completed && (!completed.catalogue_id || choreDayKey(completed.completed_at, zone, reset) !== today)) return;
       const member = profiles.get(row.memberId);
       if (!member || !eligible(chore, member, ownerId)) return;
+      sharedChoreBoard.push(row);
       const visible = actor
         ? actor.role === 'parent' || actor.id === member.id
         : kidsMode && member.role === 'child';
@@ -94,7 +96,7 @@ function choreViews(state, { chores, members, actor, settings, now, kidsMode = f
       offer(occurrenceFor(chore, ownerId, date).key, ownerId, date);
     }
   }
-  return { choreCatalogue, choreBoard };
+  return { choreCatalogue, choreBoard, sharedChoreBoard };
 }
 
 function catalogueFor(state, context) {

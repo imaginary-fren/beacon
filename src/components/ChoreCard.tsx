@@ -6,6 +6,7 @@ import { useTranslation } from '../i18n';
 interface ChoreCardProps {
   chore: Chore;
   isCompleted: boolean;
+  readOnly?: boolean;
   onComplete: () => void;
   onUncomplete: () => void;
   onEdit?: () => void;
@@ -18,6 +19,7 @@ interface ChoreCardProps {
 export function ChoreCard({
   chore,
   isCompleted,
+  readOnly = false,
   onComplete,
   onUncomplete,
   onEdit,
@@ -81,6 +83,7 @@ export function ChoreCard({
       <button
         type="button"
         className="chore-card-toggle"
+        disabled={readOnly}
         onClick={handleToggle}
         aria-label={isCompleted ? `Undo ${chore.name}` : `Complete ${chore.name}`}
         aria-describedby={value ? rewardId : undefined}

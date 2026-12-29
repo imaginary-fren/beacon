@@ -317,10 +317,11 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
     }));
   };
 
-  // Older servers only return the signed-in profile's catalogue.
-  const board = guestActive ? [] : access.choreBoard ?? (access.choreCatalogue ?? [])
+  // Older servers only supply profile-scoped rows.
+  const board = guestActive ? [] : access.sharedChoreBoard ?? access.choreBoard ?? (access.choreCatalogue ?? [])
     .filter((row) => row.status === 'claimed' && row.memberId === access.actor?.id);
-  const memberChoreGroups = members.filter((member) => access.actor?.role !== 'child' || access.actor.id === member.id).map((member) => {
+  const childOnly = !access.sharedChoreBoard && access.actor?.role === 'child';
+  const memberChoreGroups = members.filter((member) => !childOnly || access.actor?.id === member.id).map((member) => {
     const claims = board.filter((row) => row.memberId === member.id);
     const assigned = getMemberProgress(member.id);
     return {
@@ -404,7 +405,7 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
           </button>
         )}
       </header>
-      {!catalogueOpen && canOpenParentMode && access.actor?.role === 'child' && (
+      {!catalogueOpen && canOpenParentMode && childOnly && (
         <div className="chores-parent-shortcuts">
           {members.filter((member) => member.role === 'parent').map((member) => <span key={member.id}>{profileName(member)}</span>)}
         </div>
@@ -518,6 +519,7 @@ export function ChoresView({ guestActive = false, onOpenAdventure, onOpenParentM
                             <ChoreCard
                               key={chore.id}
                               chore={chore}
+                              readOnly={!guestActive && !canManage && access.actor?.id !== member.id}
                               isCompleted={isChoreCompletedToday(chore.id, member.id)}
                               onComplete={() => runCheckOff(completeChore(chore.id, member.id, guestCompletionBy(guestActive)))}
                               onUncomplete={() => runCheckOff(uncompleteChore(chore.id, member.id, guestCompletionBy(guestActive)))}

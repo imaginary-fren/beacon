@@ -78,6 +78,71 @@ describe('Chore Catalogue board', () => {
     expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
   });
 
+  it('keeps the shared columns, progress and stars through unlock, lock, refresh and a child profile switch', async () => {
+    const parent = { ...member, id: 'pat', name: 'Pat', role: 'parent', hasPin: true };
+    localStorage.setItem('beacon_family_members', JSON.stringify([parent, { ...member, hasPin: true }]));
+    localStorage.setItem('beacon_chores', JSON.stringify([
+      { ...chore, name: 'Empty dishwasher' },
+      { ...chore, id: 'bins', name: 'Bins', frequency: 'daily', assigned_to: ['alex'] },
+    ]));
+    localStorage.setItem('beacon_completions', JSON.stringify([{
+      chore_id: 'plants', member_id: 'pat', catalogue_id: 'plants-1',
+      completed_at: new Date().toISOString(), value_at_completion_cents: 200,
+    }]));
+    const sharedChoreBoard: ChoreOffer[] = [
+      { ...offers[0], memberId: 'pat', status: 'completed' },
+      { ...offers[1], memberId: 'alex', status: 'claimed' },
+    ];
+    access = { ...access, actor: null, choreCatalogue: undefined, sharedChoreBoard };
+    vi.mocked(rewardApi).mockImplementation(async (action, body) => {
+      if (action === 'unlock') {
+        const id = (body as { memberId: string }).memberId;
+        access = { ...access, actor: { id, role: id === 'pat' ? 'parent' : 'child', expiresAt: Date.now() + 60_000 } };
+      }
+      if (action === 'lock') access = { ...access, actor: null };
+      return access;
+    });
+    const unlock = async (id: string) => {
+      fireEvent.click(button('Unlock profile'));
+      fireEvent.change(screen.getByLabelText('Family member'), { target: { value: id } });
+      fireEvent.change(screen.getByLabelText('Profile PIN'), { target: { value: '1234' } });
+      fireEvent.click(button('Unlock'));
+      await screen.findByRole('button', { name: 'Switch profile' });
+    };
+    const checkBoard = async (actor?: string) => {
+      const pat = within(screen.getByRole('region', { name: 'Pat' }));
+      const alex = within(screen.getByRole('region', { name: 'Alex' }));
+      expect(await pat.findByText(actor === 'pat' ? 'Completed by you' : 'Completed by Pat')).toBeInTheDocument();
+      expect(pat.getByText('1 / 1')).toBeInTheDocument();
+      expect(pat.getByText('2 ⭐', { selector: 'strong' })).toBeInTheDocument();
+      expect(pat.queryByText('No chores assigned')).toBeNull();
+      expect(alex.getByText(actor === 'alex' ? 'Claimed by you' : 'Claimed by Alex')).toBeInTheDocument();
+      expect(alex.getByText('0 / 2')).toBeInTheDocument();
+      expect(alex.queryByText('Empty dishwasher')).toBeNull();
+      const assigned = alex.getByRole('button', { name: 'Complete Bins' });
+      if (actor) expect(assigned).toBeEnabled();
+      else expect(assigned).toBeDisabled();
+      if (actor !== 'alex') {
+        expect(screen.queryByRole('button', { name: 'Release' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
+      }
+    };
+    const first = open();
+    await checkBoard();
+    await unlock('pat');
+    await checkBoard('pat');
+    fireEvent.click(button('Lock Parent Mode'));
+    await checkBoard();
+    expect(screen.queryByRole('button', { name: 'Add Chore' })).toBeNull();
+    first.unmount();
+    open();
+    await checkBoard();
+    await unlock('alex');
+    await checkBoard('alex');
+    expect(button('Complete')).toBeEnabled();
+    expect(button('Release')).toBeEnabled();
+  });
+
   it('adds an adult’s early claim to progress immediately, keeps the assigned slot separate and persists completion', async () => {
     const parent = { ...member, id: 'pat', name: 'Pat', role: 'parent' };
     localStorage.setItem('beacon_family_members', JSON.stringify([member, parent]));

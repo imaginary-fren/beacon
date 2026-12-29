@@ -134,7 +134,7 @@ export function CatalogueCards({ chores, members, currency, actions, rows }: Cat
     {rows.map((row) => {
       const chore = chores.find((item) => item.id === row.choreId);
       if (!chore?.catalogue) return null;
-      const mine = row.memberId === actions.memberId;
+      const mine = !!actions.memberId && row.memberId === actions.memberId;
       const schedule = frequencyLabel(chore, !!row.ownerId);
       const button = (action: Action, label: string) => <button type="button" disabled={actions.busy}
         className={'btn ' + (action === 'release' ? 'btn--secondary' : 'btn--primary')}
